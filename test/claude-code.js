@@ -278,8 +278,9 @@ async function ui(win) {
   check('a file opens in a second tab', await js(`return $$('.cc-tab').length === 2 && !!$('#ccPaneBody .cc-code') || $('#ccTabs').innerText`));
   const widths = () => js(`return [$('#ccPane').getBoundingClientRect().width, $('.main').getBoundingClientRect().width]`);
   await js(`await wait(600);`);
+  // A Linux computer with no keyring is told so once, over everything: it would take the drag.
   const before = await widths();
-  const edge = await js(`const r = $('#ccResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 200) }`);
+  const edge = await js(`$('#keyringOverlay').classList.remove('open'); const r = $('#ccResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 200) }`);
   // Sent through the debugger: a hidden window drops ordinary mouse input.
   win.webContents.debugger.attach();
   const mouse = (type, x, buttons) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y: edge.y, button: 'left', buttons, clickCount: 1 });
@@ -313,7 +314,7 @@ async function ui(win) {
   await js(`$('.cc-tab.active .cc-tab-close').click(); await wait(600);`);
   const side = () => js(`return [$('#sidebar').getBoundingClientRect().width, $('.main').getBoundingClientRect().width]`);
   const narrow = await side();
-  const grip = await js(`const r = $('#sideResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 300) }`);
+  const grip = await js(`$('#keyringOverlay').classList.remove('open'); const r = $('#sideResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 300) }`);
   win.webContents.debugger.attach();
   const pull = (type, x, buttons) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y: grip.y, button: 'left', buttons, clickCount: 1 });
   await pull('mousePressed', grip.x, 1);
