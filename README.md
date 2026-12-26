@@ -33,16 +33,14 @@ None of these are signed by a paid developer certificate.
 
 The builds are made and launch-tested by [GitHub Actions](.github/workflows/build.yml).
 
-## New in 2.0
+## New in 3.0
 
-- **Chat and Code modes**, with a workspace panel and editor links
-- **Run Python, C, C++ and Java** inside the app
-- **Ollama:** free models on your own computer, with the whole library to browse and download
-- **Undo** what the AI did to your files
-- **Project folders** with their own instructions and files
-- **Highlight text anywhere** and ask about it
-- **Scheduled prompts**
-- **Safer API keys:** the app's page never holds them
+- **[Claude Code](#claude-code) in the app:** the one installed on your computer, with its commands and plugins, side chats and a tabbed side pane
+- **MCP button:** permissions and servers, separate for Chat, Code and Claude Code
+- **Files:** every file a reply makes is listed under it, to open, edit, save or show in its folder
+- **Workspace and VS Code** for Claude Code chats too
+- **Resizable chat list**
+- **Older copies are removed** after an update
 
 ## Features
 
@@ -67,6 +65,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Quick:** a search stops waiting for slow engines and pages, a shell is kept ready for the next command, and a local model that repeats itself is stopped
 - **Searches by itself** when a question needs current information, reads the top articles and answers with their links
 - **Summarizes articles:** send a link to get the key points
+- **The MCP button** holds the permissions and your servers, with a separate set for **Chat**, **Code** and **Claude Code**
 - **Add MCP servers** in the usual `mcpServers` format (stdio servers); they start with the app, so the first message does not wait for them
 - **Permissions:** Ask first (default), Auto, Full access, Read only (reads any file on the computer, changes nothing) or Off. Each file change is shown as a diff before you allow it
 - Each command request carries a risk badge. For deletes, OmniChat lists the files that would go, with counts and sizes, and grades it **medium** (rebuildable, like `node_modules` or logs), **high** or **critical** (outside the workspace, the whole workspace, git history or over 100 files). It is a guide, so still read what you allow
@@ -123,14 +122,14 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - A side pane with tabs holds side chats, files and whatever is being written; drag its edge to resize it
 - Files in the side pane can be edited, renamed and saved to the workspace, and any code block in a reply can be saved as a file
 - Drag the edge of the chat list to resize it (double-click to reset)
-- **MCP** has its own button: permissions and servers, separate for Chat, Code and Claude Code (they are no longer in the Toolbox)
 - Every file a reply made is listed under it. Text can be edited, pictures, sound and video are shown, and any file (a 3D model, say) can be shown in its folder or opened with its own program
 - The workspace panel works on a Claude chat's folder too, including opening it and its tabs in VS Code
 - The top of the view shows your plan and how much of each limit is used; click it for the reset times
-- Commands that need Claude Code\'s own screen open it in a terminal on the same chat; the commands of your installed plugins are listed too
+- Commands that need Claude Code's own screen open it in a terminal on the same chat; the commands of your installed plugins are listed too
 - A line above the text box says what it is doing: thinking, writing, searching the web, running a command
 - A new chat gets its own folder in `Documents/OmniChat Claude`; **Change** picks another
 - `/btw` asks a question on the side while it keeps working; files and pictures can be attached, dropped or pasted
+- Commands added by later Claude Code versions work too: one that only runs in its terminal is opened there
 - Type `/` for every slash command it has. Click the panel button on a file to see it beside the chat; a web page it writes opens there by itself
 - The app reopens where you left it: Chat, Code or Claude Code
 - Choose the model, effort and what it may do (ask first, plan only, accept edits, auto, full access). More options: continue as a copy, extra folders, tools it may not use, extra instructions
@@ -281,6 +280,8 @@ OmniChat/
     palette.js       the command palette
     drawer.js        the Customize panel
     canvas.js        Live Canvas
+    claude-code.js   the Claude Code view
+    claude-pane.js   its side pane of tabs
     markdown.js      rendering and sanitizing
     dom.js           small page helpers
     files.js         file type rules
