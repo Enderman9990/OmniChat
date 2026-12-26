@@ -70,7 +70,7 @@ export function unlessStopped(promise, signal) {
 
 export async function availableTools() {
   try {
-    return await window.omni?.agent?.list() || [];
+    return await window.omni?.agent?.list(document.body.dataset.brand) || [];
   } catch (error) {
     console.warn('No tools', error);
     return [];

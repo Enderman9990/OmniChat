@@ -5,7 +5,7 @@ import { $, escapeHtml } from './dom.js';
 import { initBackup, exportBackup, importBackup } from './backup.js';
 import { initUpdates, checkForUpdate } from './updates.js';
 import { initSlashMenu } from './slash-menu.js';
-import { selectSegment } from './appearance.js';
+import { selectSegment, slidePill } from './appearance.js';
 import { passed, dayKey } from './schedule.js';
 
 let app; // hooks supplied by app.js
@@ -96,11 +96,10 @@ function appPanel(body, prefs) {
   listMicrophones();
 }
 
-const PANELS = { prompts: promptsPanel, tools: renderAgent, schedule: schedulePanel, backup: backupPanel, ranking: rankingPanel, app: appPanel };
+const PANELS = { prompts: promptsPanel, schedule: schedulePanel, backup: backupPanel, ranking: rankingPanel, app: appPanel };
 
 function renderTool() {
   selectSegment($('#toolTabs'), $(`#toolTabs [data-tool="${tab}"]`));
-  // renderAgent looks its own box up, once the main process has answered.
   PANELS[tab]($('#toolBody'), app.prefs);
 }
 
@@ -114,7 +113,7 @@ async function listMicrophones() {
   if (select.value !== app.prefs.mic) select.value = '';
 }
 
-/* ---------- tools (MCP) ---------- */
+/* ---------- permissions ---------- */
 
 const MODES = [
   ['review', 'Ask first', 'ph-shield-check', 'Searches and reads by itself. Shows every file change, command and app for you to allow.'],
@@ -123,27 +122,34 @@ const MODES = [
   ['read', 'Read only', 'ph-eye', 'Reads any file on this computer and searches the web. Nothing is changed.'],
   ['off', 'Off', 'ph-prohibit', 'Plain chat without tools.']
 ];
+// Claude Code's own, the same choices as under its text box.
+const CLAUDE_MODES = [
+  ['manual', 'Ask first', 'ph-shield-check', 'Asks before changing files or running commands.'],
+  ['plan', 'Plan only', 'ph-eye', 'Reads and plans. Nothing is changed.'],
+  ['acceptEdits', 'Accept edits', 'ph-pencil-simple', 'Changes files without asking. Commands still ask.'],
+  ['auto', 'Auto', 'ph-lightning', 'Claude Code decides what is safe to do without asking.'],
+  ['bypassPermissions', 'Full access', 'ph-warning', 'Never asks, even to delete.']
+];
+const fieldOf = (kind) => (kind === 'chat' ? 'chatMode' : 'mode');
 
+// The button in the title bar says what the view on show may do.
 export async function showAgentMode(info) {
   const state = info || await window.omni?.agent?.info();
   if (!state) return;
-  const [, label] = MODES.find(([id]) => id === state.mode);
+  const mode = state[fieldOf(document.body.dataset.brand)];
+  const [, label] = MODES.find(([id]) => id === mode);
   $('#agentLabel').textContent = `Tools: ${label}`;
-  $('#agentBtn').classList.toggle('active', state.mode !== 'off');
+  $('#agentBtn').classList.toggle('active', mode !== 'off');
 }
 
-async function renderAgent() {
-  const body = $('#toolBody');
-  const state = await window.omni?.agent?.info();
-  if (tab !== 'tools' || !state) return;
-  body.innerHTML = `<div class="tool-card spot"><strong><i class="ph-fill ph-shield-check"></i>Permissions</strong>
-      ${MODES.map(([id, label, icon, note]) => `<button type="button" class="mode${state.mode === id ? ' selected' : ''}" data-mode="${id}"><i class="${state.mode === id ? 'ph-fill' : 'ph'} ${icon}"></i><span><b>${label}</b><small>${note}</small></span></button>`).join('')}
-      <span>Deleting is allowed except in Read only. Formatting a drive is always refused.</span></div>
-    <div class="tool-card spot"><strong><i class="ph-fill ph-folder-open"></i>Workspace</strong><span>${escapeHtml(state.workspace)}</span>
-      <button class="btn" data-workspace><i class="ph ph-folder-open"></i> Choose folder</button></div>
-    <div class="tool-card spot"><strong><i class="ph-fill ph-plugs-connected"></i>MCP servers</strong><span>Web search, files, commands and apps are built in. Add more in the usual mcpServers format.</span>
-      <textarea id="mcpServers" rows="6" spellcheck="false" placeholder='{"mcpServers": {"name": {"command": "npx", "args": ["-y", "package"]}}}'>${escapeHtml(state.servers)}</textarea>
-      <button class="btn primary" data-servers><i class="ph ph-floppy-disk"></i> Save servers</button></div>`;
+function renderRules(state) {
+  const claude = mcpKind === 'claude';
+  const chosen = claude ? app.prefs.claudeMode : state[fieldOf(mcpKind)];
+  const choices = (claude ? CLAUDE_MODES : MODES).map(([id, label, icon, note]) => `<button type="button" class="mode${chosen === id ? ' selected' : ''}" data-mode="${id}"><i class="${chosen === id ? 'ph-fill' : 'ph'} ${icon}"></i><span><b>${label}</b><small>${note}</small></span></button>`).join('');
+  const rest = claude ? '' : `<div class="tool-card spot"><strong><i class="ph-fill ph-folder-open"></i>Workspace</strong><span>${escapeHtml(state.workspace)}</span>
+      <button type="button" class="btn" data-workspace><i class="ph ph-folder-open"></i> Choose folder</button></div>`;
+  $('#mcpRules').innerHTML = `<div class="tool-card spot"><strong><i class="ph-fill ph-shield-check"></i>Permissions</strong>${choices}
+      ${claude ? '' : '<span>Deleting is allowed except in Read only. Formatting a drive is always refused.</span>'}</div>${rest}`;
 }
 
 async function changeAgent(change) {
@@ -157,8 +163,72 @@ async function changeAgent(change) {
   if (!state) return;
   if (state.error) return app.toast(`Not saved: ${state.error}`);
   showAgentMode(state);
-  if (change?.servers !== undefined) app.toast(state.servers === change.servers ? 'Servers saved' : 'Not saved');
-  renderAgent();
+  renderRules(state);
+}
+
+function chooseMode(mode) {
+  if (mcpKind !== 'claude') return changeAgent({ [fieldOf(mcpKind)]: mode });
+  app.prefs.claudeMode = mode;
+  app.persistPrefs();
+  const select = $('#ccMode');
+  if (select) {
+    select.value = mode;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  return window.omni.agent.info().then(renderRules);
+}
+
+/* ---------- MCP servers, a list for each of the three ---------- */
+
+const MCP = {
+  chat: ['chatServers', 'For Chat', 'Tools for the regular chat. Web search, files, commands and apps are built in.'],
+  code: ['servers', 'For Code', 'Tools for Code mode, on top of the built-in ones.'],
+  claude: ['claudeServers', 'For Claude Code', 'Added to the servers Claude Code already has in its own settings.']
+};
+let mcpKind = 'chat';
+
+async function showMcp(kind) {
+  mcpKind = kind;
+  const state = await window.omni?.agent?.info();
+  if (!state) return;
+  const [field, title, about] = MCP[kind];
+  selectSegment($('#mcpTabs'), $(`#mcpTabs [data-mcp="${kind}"]`));
+  $('#mcpTitle').textContent = title;
+  $('#mcpAbout').textContent = about;
+  $('#mcpServers').value = state[field] || '';
+  renderRules(state);
+}
+
+function initMcp() {
+  const close = () => $('#mcpOverlay').classList.remove('open');
+  const open = async () => {
+    app.closeOverlays();
+    $('#mcpOverlay').classList.add('open');
+    // It opens on the list of the view it was opened from.
+    await showMcp(document.body.classList.contains('claude') ? 'claude' : app.prefs.mode === 'code' ? 'code' : 'chat');
+    requestAnimationFrame(() => slidePill($('#mcpTabs')));
+  };
+  $('#mcpBtn').addEventListener('click', open);
+  $('#agentBtn').addEventListener('click', open);
+  $('#mcpRules').addEventListener('click', (event) => {
+    const mode = event.target.closest('[data-mode]');
+    if (mode) chooseMode(mode.dataset.mode);
+    else if (event.target.closest('[data-workspace]')) changeAgent();
+  });
+  $('#mcpClose').addEventListener('click', close);
+  $('#mcpOverlay').addEventListener('pointerdown', (event) => { if (event.target === event.currentTarget) close(); });
+  $('#mcpTabs').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-mcp]');
+    if (button) showMcp(button.dataset.mcp);
+  });
+  $('#mcpSave').addEventListener('click', async () => {
+    const [field] = MCP[mcpKind];
+    const text = $('#mcpServers').value;
+    const waiting = setTimeout(() => app.toast('Answer the Allow window to finish this change.'), 700);
+    const state = await window.omni.agent.set({ [field]: text });
+    clearTimeout(waiting);
+    app.toast(state.error ? `Not saved: ${state.error}` : state[field] === text ? 'Servers saved' : 'Not saved');
+  });
 }
 
 /* ---------- size and keyring ---------- */
@@ -230,17 +300,11 @@ async function browserSignIn() {
 
 export async function initExtras(hooks) {
   app = hooks;
+  initMcp();
   initBackup(hooks);
   initUpdates(hooks);
   initSlashMenu(hooks.prefs);
   $('#toolBtn').addEventListener('click', () => openToolbox());
-  $('#agentBtn').addEventListener('click', () => openToolbox('tools'));
-  $('#toolBody').addEventListener('click', (event) => {
-    const mode = event.target.closest('[data-mode]');
-    if (mode) changeAgent({ mode: mode.dataset.mode });
-    else if (event.target.closest('[data-workspace]')) changeAgent();
-    else if (event.target.closest('[data-servers]')) changeAgent({ servers: $('#mcpServers').value });
-  });
   showAgentMode();
   $('#toolClose').addEventListener('click', app.closeOverlays);
   $('#toolOverlay').addEventListener('pointerdown', (event) => {

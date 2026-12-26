@@ -1,0 +1,945 @@
+// The Claude Code view of the Code section: the chats it has saved on this
+// computer, and a text bar with its own options. The tool itself runs in the
+// main process (claude-code/).
+import { $, escapeHtml, toast } from './dom.js';
+import { renderMarkdown } from './markdown.js';
+import { initPane, openFileTab, openDraft, openLive, updateLive, openSide, resetPane, togglePane } from './claude-pane.js';
+import { openCanvas, setCanvasOpen, runInWindow } from './canvas.js';
+import { IMAGE_TYPES, MAX_TEXT_CHARS } from './files.js';
+
+const MODELS = [['', 'Default model'], ['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+const EFFORTS = [['', 'Default effort'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
+const MODES = [['manual', 'Ask first'], ['plan', 'Plan only'], ['acceptEdits', 'Accept edits'], ['auto', 'Auto'], ['bypassPermissions', 'Full access']];
+const INSTALL = 'https://code.claude.com/docs/en/setup';
+const IDEAS = [
+  ['ph-compass', 'Explain this project', 'Explain what this project does and how it is laid out.'],
+  ['ph-bug', 'Find and fix a bug', 'Find a bug in this project and fix it.'],
+  ['ph-git-diff', 'Review my changes', 'Review my uncommitted changes and point out problems.']
+];
+
+// The heading a chat is listed under, like the app's own list.
+function age(updated) {
+  const day = new Date().setHours(0, 0, 0, 0);
+  if (updated >= day) return 'Today';
+  if (updated >= day - 86400000) return 'Yesterday';
+  return updated >= day - 6 * 86400000 ? 'This week' : 'Older';
+}
+
+let app = null; // { prefs, persistPrefs }
+let on = false;
+let busy = false;
+let chats = [];
+let current = null; // the open chat's id; null for a new one
+let folder = '';
+let signedOut = false;
+let signInTries = 0; // waiting for a sign-in in the browser
+let messages = [];
+const addDirs = [];
+let making = null; // the new workspace being made
+let since = 0; // when the reply was asked for
+let ticking = 0;
+let thoughts = 0;
+let attachedFiles = []; // to go with the next message
+let asides = 0;
+let writing = null; // the file being written, or last written
+let used = null; // the plan and its limits, as last told
+let usedAt = 0;
+let commands = []; // Claude Code's slash commands
+let marked = 0; // the one highlighted in their menu
+let painting = 0;
+let switching = 0;
+const drawn = new Map(); // element -> the markup last put in it
+
+function draw(selector, html) {
+  const el = $(selector);
+  if (drawn.get(el) === html) return false;
+  drawn.set(el, html);
+  el.innerHTML = html;
+  return true;
+}
+
+const options = (list, value) => list.map(([id, label]) => `<option value="${escapeHtml(id)}"${id === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+
+// claude-sonnet-5-6 reads as Sonnet 5.6.
+const pretty = (model) => model.replace(/^claude-/, '').replace(/-(\d{1,2})(-(\d{1,2}))?(-\d{8})?/, (_, major, __, minor) => ` ${major}${minor ? `.${minor}` : ''}`).replace(/^./, (c) => c.toUpperCase());
+const leaf = (dir) => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
+const api = () => window.omni?.claude;
+
+function build() {
+  // The title's icon gets a third shape, beside Chat and Code.
+  $('.brand-logo').insertAdjacentHTML('beforeend', '<i class="ph-fill ph-terminal-window brand-claude"></i>');
+  $('#appMode').insertAdjacentHTML('afterend',
+    '<div class="app-mode no-drag" id="claudeSwitch" hidden><button type="button" id="claudeBtn" title="Claude Code: your chats and its options" aria-pressed="false"><i class="ph ph-terminal-window"></i><span>Claude Code</span></button></div>');
+  $('.sidebar-foot').insertAdjacentHTML('beforebegin', `<div class="cc-side" id="ccSide">
+    <button class="new-chat spot" type="button" id="ccNew"><i class="ph-bold ph-plus"></i><span>New Claude chat</span></button>
+    <label class="search"><i class="ph ph-magnifying-glass"></i><input id="ccSearch" type="text" placeholder="Search Claude chats" spellcheck="false"></label>
+    <nav class="chat-list" id="ccList" aria-label="Claude Code chats"></nav>
+  </div>`);
+  $('.main').insertAdjacentHTML('beforeend', `<section class="cc" id="cc" aria-label="Claude Code">
+    <div class="cc-head"><i class="ph-fill ph-terminal-window"></i><strong>Claude Code</strong><span class="cc-uses" id="ccUses"></span><button class="cc-uses cc-plan" type="button" id="ccPlan" title="Plan and usage" hidden></button><span class="cc-space"></span>
+      <button class="icon-btn" type="button" id="ccSideBtn" title="Side pane: side chats and files"><i class="ph ph-sidebar-simple"></i></button>
+      <button class="icon-btn" type="button" id="ccRefresh" title="Look again"><i class="ph ph-arrows-clockwise"></i></button></div>
+    <div class="scroll" id="ccScroll"><div class="thread" id="ccThread"></div></div>
+    <div class="composer-wrap">
+      <div class="cc-more" id="ccMore"><div class="cc-more-box">
+        <label class="pick">Another model (full name)<input id="ccCustom" spellcheck="false" placeholder="claude-opus-5-6"></label>
+        <label class="pick">Tools it may not use<input id="ccBlocked" spellcheck="false" placeholder="Bash, WebFetch"></label>
+        <label class="pick cc-wide">Extra instructions<textarea id="ccExtra" rows="2" placeholder="Added to Claude Code's own instructions"></textarea></label>
+        <label class="cc-check"><input type="checkbox" class="check" id="ccFork"> Continue as a copy of this chat</label>
+        <button class="btn" type="button" id="ccAddDir"><i class="ph ph-folders"></i> Give another folder</button>
+        <span class="cc-dirs" id="ccDirs"></span>
+      </div></div>
+      <div class="cc-aside" id="ccAside" hidden><div class="cc-aside-head"><i class="ph-fill ph-chat-circle-dots"></i><strong></strong><span class="cc-space"></span><button class="icon-btn" type="button" id="ccAsideClose" title="Close"><i class="ph ph-x"></i></button></div><div class="markdown"></div></div>
+      <div class="cc-doing" id="ccDoing" role="status" hidden><button type="button" title="Show what is being written beside the chat"><i></i><span></span></button><em></em></div>
+      <div class="slash-menu cc-commands" id="ccCommands" role="listbox"></div>
+      <div class="dock spot">
+        <div class="cc-files" id="ccFiles"></div>
+        <textarea id="ccInput" rows="1" placeholder="Ask Claude Code"></textarea>
+        <div class="dock-row cc-row">
+          <button class="icon-btn" type="button" id="ccAttach" title="Attach files or pictures"><i class="ph ph-paperclip"></i></button>
+          <input type="file" id="ccPick" multiple hidden>
+          <span class="cc-pill cc-where" id="ccFolder"><i class="ph ph-folder-open"></i><span></span></span>
+          <button class="cc-pill" type="button" id="ccChange" title="Work in another folder"><i class="ph ph-arrows-left-right"></i> Change</button>
+          <select id="ccModel" title="Model" aria-label="Model"></select>
+          <select id="ccEffort" title="Effort" aria-label="Effort"></select>
+          <select id="ccMode" title="What it may do" aria-label="Permissions"></select>
+          <button class="icon-btn" type="button" id="ccMoreBtn" title="More options" aria-expanded="false"><i class="ph ph-sliders-horizontal"></i></button>
+          <span class="cc-space"></span>
+          <button class="send-btn" type="button" id="ccSend" title="Send"><i class="ph-fill ph-arrow-circle-up"></i></button>
+        </div>
+      </div>
+    </div>
+  </section>`);
+}
+
+function fillOptions(model = app.prefs.claudeModel, effort = app.prefs.claudeEffort, mode = app.prefs.claudeMode) {
+  // A chat's own model may be a full name that is not in the short list.
+  const known = !model || MODELS.some(([id]) => id === model);
+  $('#ccModel').innerHTML = options(known ? MODELS : [...MODELS, [model, pretty(model)]], model);
+  $('#ccEffort').innerHTML = options(EFFORTS, effort);
+  $('#ccMode').innerHTML = options(MODES, MODES.some(([id]) => id === mode) ? mode : 'manual');
+}
+
+function showFolder() {
+  $('#ccFolder span').textContent = folder ? leaf(folder) : 'New workspace';
+  $('#ccFolder').title = folder || 'A folder is made for this chat';
+}
+
+function renderList() {
+  const query = $('#ccSearch').value.trim().toLowerCase();
+  const shown = chats.filter((chat) => !query || `${chat.title} ${chat.cwd}`.toLowerCase().includes(query));
+  let heading = '';
+  draw('#ccList', shown.map((chat) => {
+    const label = age(chat.updated) === heading ? '' : `<div class="list-label">${heading = age(chat.updated)}</div>`;
+    return `${label}<button type="button" class="chat-row cc-chat${chat.id === current ? ' active' : ''}" data-chat="${escapeHtml(chat.id)}" title="${escapeHtml(`${chat.cwd} (${chat.source})`)}">
+    <i class="${chat.id === current ? 'ph-fill' : 'ph'} ${chat.source === 'Desktop app' ? 'ph-desktop' : 'ph-terminal'}"></i>
+    <span class="chat-title">${escapeHtml(chat.title)}<small>${escapeHtml(leaf(chat.cwd))}</small></span></button>`;
+  }).join('')
+    || `<p class="cc-none">${chats.length ? 'No chat matches.' : 'No Claude Code chats yet.'}</p>`);
+}
+
+const ICONS = { Run: 'ph-terminal', Update: 'ph-pencil-simple', Write: 'ph-file-plus', Read: 'ph-file-text', Search: 'ph-magnifying-glass', Find: 'ph-magnifying-glass',
+  'Search the web': 'ph-globe', Fetch: 'ph-globe', 'Update to-dos': 'ph-list-checks', Agent: 'ph-robot' };
+const TODO = { done: 'ph-fill ph-check-circle', now: 'ph ph-circle-notch', next: 'ph ph-circle' };
+const closed = new Set(); // tool calls the reader folded away
+const opened = new Set();
+
+// One tool call, laid out as Claude Code does: what it does, to which file, and the change.
+function toolCard(tool) {
+  const todos = tool.verb === 'Update to-dos';
+  const change = tool.lines.map(([sign, text]) => (TODO[sign] ? `<div class="cc-todo ${sign}"><i class="${TODO[sign]}"></i>${escapeHtml(text)}</div>`
+    : `<div class="cc-line${sign === '+' ? ' add' : sign === '-' ? ' del' : ''}"><i>${sign}</i><span>${escapeHtml(text)}</span></div>`)).join('');
+  const output = tool.live ? `<pre class="cc-out cc-live">${escapeHtml(tool.live)}</pre>` : tool.output ? `<pre class="cc-out">${escapeHtml(tool.output)}</pre>` : '';
+  // Changes are shown at once; a command's output waits to be asked for.
+  const open = opened.has(tool.id) || (!closed.has(tool.id) && (tool.added || tool.removed || todos || tool.failed || tool.live));
+  const state = tool.failed ? 'ph-fill ph-x-circle' : tool.done ? 'ph-fill ph-check-circle' : tool.stopped ? 'ph ph-minus-circle' : 'ph ph-circle-notch cc-spin';
+  const counts = `${tool.added ? `<em class="add">+${tool.added}</em>` : ''}${tool.removed ? `<em class="del">−${tool.removed}</em>` : ''}`;
+  const beside = tool.live !== undefined ? `<button type="button" class="cc-open" data-live title="Watch beside the chat"><i class="ph ph-sidebar-simple"></i></button>`
+    : FILE_VERBS.includes(tool.verb) && tool.target && !tool.failed
+    ? `<button type="button" class="cc-open" data-file="${escapeHtml(tool.target)}" title="Open beside the chat"><i class="ph ph-sidebar-simple"></i></button><button type="button" class="cc-open" data-reveal="${escapeHtml(tool.target)}" title="Show in folder"><i class="ph ph-folder-open"></i></button>` : '';
+  const head = `<i class="ph ${ICONS[tool.verb] || 'ph-toolbox'}"></i><b>${escapeHtml(tool.verb)}</b><span title="${escapeHtml(tool.target)}">${escapeHtml(tool.target)}</span>${counts}${beside}<i class="${state} cc-state"></i>`;
+  if (!change && !output) return `<div class="cc-tool${tool.failed ? ' failed' : ''}"><div class="cc-tool-head">${head}</div></div>`;
+  return `<details class="cc-tool${tool.failed ? ' failed' : ''}" data-tool="${escapeHtml(tool.id)}"${open ? ' open' : ''}><summary class="cc-tool-head">${head}<i class="ph ph-caret-down cc-caret"></i></summary>
+    <div class="cc-tool-body">${change ? `<div class="cc-diff">${change}</div>` : ''}${output}</div></details>`;
+}
+
+// Every file a reply made or changed, listed under it.
+function filesCard(message) {
+  const short = (name) => String(name).replace(/\\/g, '/').replace(`${folder.replace(/\\/g, '/')}/`, '');
+  const written = message.parts.filter((part) => part.tool && !part.tool.failed && ['Write', 'Update'].includes(part.tool.verb) && part.tool.target).map((part) => part.tool.target);
+  const names = [...new Set([...written, ...(message.files || [])].map(short))];
+  if (!names.length) return '';
+  return `<div class="cc-files"><strong><i class="ph-fill ph-files"></i>Files</strong>${names.map((name) => `<div class="cc-file"><button type="button" data-file="${escapeHtml(name)}" title="Open"><i class="ph ph-file"></i><span>${escapeHtml(name)}</span></button><button type="button" class="cc-open" data-reveal="${escapeHtml(name)}" title="Show in folder"><i class="ph ph-folder-open"></i></button></div>`).join('')}</div>`;
+}
+
+async function showInFolder(cwd, name) {
+  const done = await api().reveal(cwd, name);
+  if (done.error) toast(done.error);
+}
+
+async function openOutside(cwd, name) {
+  const done = await api().open(cwd, name);
+  if (done.error) toast(done.error);
+}
+
+// Shown beside the chat in a tab of its own, as the Claude app does.
+async function openFile(name) {
+  const found = await api().file(folder, name);
+  if (found.error) return toast(found.error);
+  setCanvasOpen(false);
+  openFileTab(folder, found);
+}
+
+const FILE_VERBS = ['Read', 'Write', 'Update'];
+
+// What the model is doing right now, in words.
+const DOING = {
+  thinking: ['ph-brain', 'Thinking'], writing: ['ph-pencil-simple', 'Writing'], asking: ['ph-hand-palm', 'Waiting for your answer'], compacting: ['ph-arrows-in', 'Shortening the chat'],
+  Bash: ['ph-terminal', 'Running a command'], PowerShell: ['ph-terminal', 'Running a command'], Read: ['ph-file-text', 'Reading a file'], Write: ['ph-file-plus', 'Writing a file'],
+  Edit: ['ph-pencil-simple', 'Editing a file'], NotebookEdit: ['ph-pencil-simple', 'Editing a notebook'], Grep: ['ph-magnifying-glass', 'Searching the files'], Glob: ['ph-magnifying-glass', 'Finding files'],
+  WebSearch: ['ph-globe', 'Searching the web'], web_search: ['ph-globe', 'Searching the web'], WebFetch: ['ph-globe', 'Reading a web page'], web_fetch: ['ph-globe', 'Reading a web page'],
+  Task: ['ph-robot', 'Running a helper agent'], Agent: ['ph-robot', 'Running a helper agent'], TodoWrite: ['ph-list-checks', 'Updating to-dos'], Skill: ['ph-lightning', 'Using a skill']
+};
+
+function setDoing({ name, target, agent } = {}) {
+  const [icon, words] = DOING[name] || (name ? ['ph-toolbox', `Using ${name}`] : ['ph-circle-notch', 'Working']);
+  $('#ccDoing i').className = `ph ${icon}`;
+  $('#ccDoing span').textContent = `${agent ? 'Helper agent: ' : ''}${words}${target ? ` · ${target}` : ''}`;
+}
+
+function tick() {
+  $('#ccDoing em').textContent = `${Math.round((Date.now() - since) / 1000)}s`;
+}
+
+const thoughtCard = (part) => `<details class="cc-tool cc-thought" data-tool="${part.id}"${opened.has(part.id) || (busy && messages.at(-1)?.parts?.at(-1) === part && !closed.has(part.id)) ? ' open' : ''}><summary class="cc-tool-head"><i class="ph ph-brain"></i><b>Thinking</b><span></span><i class="ph ph-caret-down cc-caret"></i></summary><div class="cc-tool-body"><pre class="cc-out">${escapeHtml(part.thought)}</pre></div></details>`;
+
+function reply(message) {
+  const parts = message.parts.map((part) => (part.tool ? toolCard(part.tool) : part.thought ? thoughtCard(part) : `<div class="reply"><div class="markdown">${renderMarkdown(part.text)}</div></div>`)).join('');
+  const body = parts + filesCard(message);
+  const error = message.error ? `<div class="error-card"><i class="ph-fill ph-warning-circle"></i><span>${escapeHtml(message.error)}</span></div>` : '';
+  const login = /sign(ed)? ?in|log ?in|authenticat/i.test(message.error || '') ? LOGIN : '';
+  return `${body}${error}${login}${message.stopped ? '<div class="stopped">Stopped</div>' : ''}`;
+}
+
+const LOGIN = '<button type="button" class="btn primary" data-cc-login><i class="ph ph-sign-in"></i> Sign in</button>';
+
+function signIn() {
+  return `<div class="empty"><h1>Sign in once</h1><p>Your browser opens, and the sign-in is remembered. The Claude app's own sign-in is not shared with Claude Code.</p><p>${LOGIN}</p>
+    <p><small>Browser showed a code? Run <code>claude auth login</code> in a terminal instead.</small></p></div>`;
+}
+
+// The sign-in happens in the browser; this notices when it is done.
+async function watchSignIn() {
+  const turn = ++signInTries;
+  for (let i = 0; i < 100 && turn === signInTries; i += 1) {
+    await pause(3000);
+    const status = await api().status();
+    if (status.signedIn) {
+      signedOut = false;
+      renderThread();
+      return toast('Signed in to Claude Code.');
+    }
+  }
+}
+
+const actions = (list) => `<div class="msg-actions">${list.map(([action, icon, label]) => `<button type="button" class="act" data-cc="${action}" title="${label}"><i class="ph ${icon}"></i><span>${label}</span></button>`).join('')}</div>`;
+const textOf = (message) => message.text ?? message.parts.filter((part) => part.text).map((part) => part.text).join('\n\n');
+
+const bubble = (message, i) => (message.role === 'user'
+  ? `<div class="message user" data-i="${i}"><div class="bubble">${escapeHtml(message.text)}</div>${actions([['edit', 'ph-pencil-simple', 'Edit'], ['copy', 'ph-copy', 'Copy']])}</div>`
+  : `<div class="message assistant" data-i="${i}"><div class="cc-reply">${reply(message)}</div>${busy && i === messages.length - 1 ? ''
+    : actions([['copy', 'ph-copy', 'Copy'], ...(i === messages.length - 1 ? [['retry', 'ph-arrows-clockwise', 'Try again']] : [])])}</div>`);
+
+function renderThread() {
+  const html = signedOut && !messages.length ? signIn() : messages.length ? messages.map(bubble).join('')
+    : `<div class="empty"><h1>What should Claude Code do?</h1>${folder ? '' : '<p>A new workspace is made for this chat. <b>Change</b> picks another folder.</p>'}
+      <div class="suggestions">${IDEAS.map(([icon, label], i) => `<button type="button" data-idea="${i}"><i class="ph ${icon}"></i>${label}</button>`).join('')}</div></div>`;
+  if (draw('#ccThread', html)) {
+    addKeepButtons();
+    $('#ccScroll').scrollTop = $('#ccScroll').scrollHeight;
+  }
+}
+
+// Only the reply being written is redrawn, at most once a frame.
+function paint() {
+  if (painting) return;
+  painting = requestAnimationFrame(() => {
+    painting = 0;
+    const scroll = $('#ccScroll');
+    const bottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
+    const last = $('#ccThread').lastElementChild?.querySelector('.cc-reply');
+    if (last) last.innerHTML = reply(messages[messages.length - 1]);
+    drawn.delete($('#ccThread'));
+    addKeepButtons();
+    // A box being filled stays at its newest line.
+    for (const box of $('#ccThread').querySelectorAll('.cc-live, .cc-thought[open] .cc-out')) box.scrollTop = box.scrollHeight;
+    if (bottom) scroll.scrollTop = scroll.scrollHeight;
+  });
+}
+
+function setBusy(value) {
+  busy = value;
+  $('#ccSend').title = value ? 'Stop' : 'Send';
+  $('#ccSend').firstElementChild.className = `ph-fill ${value ? 'ph-stop-circle' : 'ph-arrow-circle-up'}`;
+  clearInterval(ticking);
+  $('#ccDoing').hidden = !value;
+  if (!value) return;
+  since = Date.now();
+  setDoing();
+  tick();
+  ticking = setInterval(tick, 1000);
+}
+
+async function openChat(id) {
+  if (busy) return toast('Wait for the reply, or stop it first.');
+  const chat = chats.find((item) => item.id === id);
+  current = chat ? id : null;
+  closeAside();
+  resetPane();
+  writing = null;
+  attachedFiles = [];
+  renderFiles();
+  folder = chat ? chat.cwd : ''; // a new chat gets its own workspace
+  fillOptions(chat?.model || app.prefs.claudeModel, chat?.effort || app.prefs.claudeEffort, app.prefs.claudeMode);
+  $('#ccFork').checked = false;
+  showFolder();
+  renderList();
+  const found = chat ? await api().read(id) : [];
+  if (current !== (chat ? id : null)) return; // another was opened meanwhile
+  messages = found;
+  renderThread();
+}
+
+async function loadChats() {
+  chats = await api().chats();
+  renderList();
+}
+
+// Asked at most once in a while: it starts the tool to find out.
+async function loadUsage(olderThan = 60000) {
+  if (Date.now() - usedAt < olderThan) return;
+  usedAt = Date.now();
+  used = await api().usage().catch(() => null);
+  const badge = $('#ccPlan');
+  badge.hidden = !used || (!used.plan && !used.limits.length);
+  if (badge.hidden) return;
+  const high = used.limits.some((limit) => limit.percent >= 90);
+  const short = used.limits.map((limit) => `${limit.name === '5-hour limit' ? '5h' : limit.name.toLowerCase()} ${limit.percent}%`);
+  badge.innerHTML = `<i class="${high ? 'ph-fill ph-warning' : 'ph ph-gauge'}"></i>${escapeHtml([used.plan || 'API key', ...short].join(' · '))}`;
+}
+
+const resetsAt = (text) => {
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? '' : `resets ${date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
+};
+
+async function showUsage() {
+  showAside('Plan and usage', '*Asking Claude Code…*');
+  const turn = ++asides;
+  await loadUsage(5000);
+  if (turn !== asides) return;
+  if (!used) return showAside('Plan and usage', 'Claude Code did not say. Are you signed in?');
+  showAside(used.plan || 'API key', used.limits.length ? '' : 'This sign-in has no plan limits to show.');
+  if (used.limits.length) {
+    $('#ccAside .markdown').innerHTML = used.limits.map((limit) => `<div class="cc-limit"><div><b>${escapeHtml(limit.name)}</b><span>${limit.percent}% used · ${escapeHtml(resetsAt(limit.resets))}</span></div>
+      <div class="cc-meter"><i style="width:${Math.min(100, Math.max(0, limit.percent))}%"></i></div></div>`).join('');
+  }
+}
+
+async function loadStatus() {
+  const status = await api().status();
+  $('#cc').classList.toggle('missing', !status.found);
+  signedOut = status.signedIn === false;
+  if (!status.found) {
+    draw('#ccUses', '<i class="ph ph-warning"></i>Not found');
+    draw('#ccThread', `<div class="empty"><h1>Claude Code isn't on this computer</h1><p>Install it, or the Claude desktop app, then look again.</p><p><a href="${INSTALL}" target="_blank" rel="noopener noreferrer">How to install it</a></p></div>`);
+    return;
+  }
+  draw('#ccUses', status.version ? `v${escapeHtml(status.version)}` : '');
+  if (signedOut) $('#ccPlan').hidden = true;
+  else loadUsage();
+  if (!busy) renderThread();
+}
+
+const refresh = () => Promise.all([loadChats(), loadStatus()]).catch((error) => toast(error.message));
+
+async function chooseFolder() {
+  const picked = await api().folder();
+  if (!picked) return;
+  if (busy) return toast('Wait for the reply, or stop it first.');
+  // A chat belongs to its folder, so another folder starts a new one.
+  if (current) {
+    current = null;
+    messages = [];
+    renderList();
+  }
+  folder = picked;
+  showFolder();
+  renderThread();
+}
+
+// What a message is sent with, and what the tool is started with ahead of it.
+const settings = () => ({
+  cwd: folder, id: current, addDirs, model: $('#ccCustom').value.trim() || $('#ccModel').value, effort: $('#ccEffort').value, mode: $('#ccMode').value,
+  disallowed: $('#ccBlocked').value, instructions: $('#ccExtra').value
+});
+
+// The folder to work in: the one on show, or else a new workspace.
+async function ensureFolder() {
+  if (folder) return folder;
+  making ||= api().workspace().finally(() => { making = null; });
+  const made = await making;
+  if (!folder && made) {
+    folder = made;
+    showFolder();
+  }
+  return folder;
+}
+
+// Started while the message is being typed, so the reply does not wait for it.
+async function warm() {
+  if (busy || signedOut || $('#ccFork').checked || !(await ensureFolder())) return;
+  // Claude Code can take a while to start; last time's list is shown meanwhile.
+  if (!commands.length) commands = app.prefs.claudeCommands;
+  showCommands();
+  const listed = await api().warm(settings());
+  if (!listed?.length) return;
+  commands = listed;
+  app.prefs.claudeCommands = listed;
+  app.persistPrefs();
+  showCommands();
+}
+
+// Claude Code only has these on its terminal screen; here the app does them.
+const OWN = [['help', 'Every command'], ['resume', 'Search your chats'], ['model', 'Choose the model'], ['effort', 'Choose the effort'], ['permissions', 'Choose what it may do'],
+  ['login', 'Sign in'], ['add-dir', 'Give it another folder'], ['clear', 'Start a new chat'], ['btw', 'Ask on the side, without adding to the chat', '<question>'], ['copy', 'Copy the last reply'],
+  ['export', 'Save this chat as a file'], ['status', 'What is in use'], ['usage', 'Plan and how much is used'], ['memory', 'Show CLAUDE.md beside the chat'], ['exit', 'Back to the usual view']];
+const RUN = {
+  help: () => showAside('Commands', everyCommand().map((c) => `- **/${c.name}** ${c.about}`).join('\n')),
+  btw: () => openSide(),
+  copy: () => {
+    const last = messages.findLast((message) => message.role === 'assistant');
+    if (!last) return toast('There is no reply to copy yet.');
+    navigator.clipboard.writeText(textOf(last)).then(() => toast('Copied'));
+  },
+  export: () => exportChat(),
+  usage: () => showUsage(),
+  status: () => showAside('Status', [`Claude Code ${$('#ccUses').textContent}`, `Folder: ${folder || 'a new workspace'}`, `Model: ${$('#ccModel').selectedOptions[0].text}`,
+    `Effort: ${$('#ccEffort').selectedOptions[0].text}`, `Permissions: ${$('#ccMode').selectedOptions[0].text}`, `Chat: ${current || 'new'}`].map((line) => `- ${line}`).join('\n')),
+  memory: () => (folder ? openFile('CLAUDE.md') : toast('This chat has no folder yet.')),
+  exit: () => $('#claudeBtn').click(),
+  resume: () => $('#ccSearch').focus(),
+  model: () => openSelect('#ccModel'),
+  effort: () => openSelect('#ccEffort'),
+  permissions: () => openSelect('#ccMode'),
+  login: () => signInNow(),
+  'add-dir': () => $('#ccAddDir').click(),
+  clear: () => openChat(null)
+};
+// The app's own take the place of ones that only say they need a terminal.
+const everyCommand = () => [...commands.filter((c) => !OWN.some(([name]) => name === c.name)), ...OWN.map(([name, about, hint = '']) => ({ name, about, hint }))];
+
+function openSelect(id) {
+  $(id).focus();
+  try {
+    $(id).showPicker();
+  } catch { /* only allowed right after a key or a click */ }
+}
+
+function showAside(title, text) {
+  $('#ccAside strong').textContent = title;
+  $('#ccAside .markdown').innerHTML = renderMarkdown(text);
+  $('#ccAside').hidden = false;
+}
+
+function closeAside() {
+  asides += 1;
+  $('#ccAside').hidden = true;
+}
+
+// A side question: it can be asked while the reply is still being written.
+async function askOnTheSide(question, history) {
+  if (!(await ensureFolder())) return { ok: false, error: 'A workspace folder could not be made.' };
+  return api().aside(settings(), question, history).catch((error) => ({ ok: false, error: error.message }));
+}
+
+function sideQuestion(question) {
+  $('#ccInput').value = '';
+  grow();
+  showCommands();
+  setCanvasOpen(false);
+  openSide(question);
+}
+
+function exportChat() {
+  if (!messages.length) return toast('There is nothing to save yet.');
+  const text = messages.map((message) => `## ${message.role === 'user' ? 'You' : 'Claude'}\n\n${textOf(message)}`).join('\n\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+  link.download = 'claude-chat.md';
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+// A chip shrinks away before it goes.
+async function leave(chip) {
+  const t = speed();
+  if (!t) return;
+  const gone = chip.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.7 }], { duration: 170 * t, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+  // In a hidden window it never finishes, so the wait has an end.
+  await Promise.race([gone, pause(200 * t)]);
+}
+
+function renderFiles() {
+  $('#ccFiles').innerHTML = attachedFiles.map((file, i) => `<span class="pill" title="${escapeHtml(file.name)}"><i class="ph ${file.image ? 'ph-image' : 'ph-file-text'}"></i> ${escapeHtml(file.name)}<button type="button" data-file-at="${i}" title="Remove"><i class="ph ph-x"></i></button></span>`).join('');
+}
+
+async function attach(list) {
+  for (const file of list) {
+    if (attachedFiles.length >= 10) { toast('Up to ten files at a time.'); break; }
+    const image = IMAGE_TYPES.includes(file.type);
+    if (file.size > (image ? 5e6 : MAX_TEXT_CHARS * 4)) { toast(`${file.name} is too large.`); continue; }
+    const data = image ? await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.readAsDataURL(file);
+    }) : await file.text();
+    if (!image && data.includes('\0')) { toast(`${file.name} is not text or a picture.`); continue; }
+    attachedFiles.push({ name: file.name, type: file.type, image, data });
+  }
+  renderFiles();
+}
+
+async function signInNow() {
+  const failed = await api().login();
+  if (failed) return toast(failed);
+  watchSignIn();
+  return toast('Opening your browser to sign in…');
+}
+
+function matches() {
+  const typed = /^\/([\w:-]*)$/.exec($('#ccInput').value)?.[1];
+  if (typed === undefined) return [];
+  const all = everyCommand();
+  const rank = (c) => (c.name === typed ? 0 : c.name.startsWith(typed) ? 1 : 2);
+  return all.filter((c) => c.name.includes(typed)).sort((a, b) => rank(a) - rank(b));
+}
+
+function showCommands() {
+  const found = matches();
+  marked = Math.min(marked, Math.max(0, found.length - 1));
+  if (found.length) $('#ccCommands').innerHTML = found.map((c, i) => `<button type="button" role="option" class="menu-item${i === marked ? ' active' : ''}" data-command="${escapeHtml(c.name)}"><i class="ph ph-terminal"></i><span><b>/${escapeHtml(c.name)}</b> ${escapeHtml(c.hint)}<small>${c.terminal ? 'Opens in a terminal. ' : ''}${escapeHtml(c.about)}</small></span></button>`).join('');
+  $('#ccCommands').classList.toggle('open', found.length > 0);
+  $('#ccCommands .active')?.scrollIntoView({ block: 'nearest' });
+}
+
+function useCommand(name) {
+  $('#ccInput').value = `/${name} `;
+  showCommands();
+  $('#ccInput').focus();
+}
+
+// Keys that move about the menu instead of the message; true when one did.
+function commandKey(event) {
+  const found = matches();
+  if (!found.length) return false;
+  const command = found[marked];
+  if (event.key === 'Enter' && !event.shiftKey) {
+    // One that takes words is completed first; any other is sent at once.
+    if (command.hint && !RUN[command.name] && `/${command.name}` !== $('#ccInput').value) useCommand(command.name);
+    else {
+      $('#ccInput').value = `/${command.name}`;
+      $('#ccCommands').classList.remove('open');
+      return false;
+    }
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') marked = (marked + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length;
+  else if (event.key === 'Tab') useCommand(command.name);
+  else if (event.key === 'Escape') $('#ccInput').value = '';
+  else return false;
+  event.preventDefault();
+  event.stopPropagation();
+  showCommands();
+  return true;
+}
+
+// A page the reply made is opened beside the chat.
+function openMadePage(answer) {
+  const page = answer.parts.findLast((part) => part.tool?.done && !part.tool.failed && ['Write', 'Update'].includes(part.tool.verb) && /\.(html?|svg)$/i.test(part.tool.target));
+  if (page && on) openFile(page.tool.target);
+}
+
+async function openInTerminal(typed) {
+  if (!(await ensureFolder())) return toast('A workspace folder could not be made.');
+  const failed = await api().terminal(settings(), typed);
+  return toast(failed || `Opened ${typed.split(' ')[0]} in Claude Code's terminal.`);
+}
+
+// What is typed for the app itself, not for Claude: true when it was handled.
+function ownCommand(prompt) {
+  // /model opus and /effort high move the dropdowns, so they stay chosen.
+  const set = /^\/(model|effort)\s+(\S+)$/.exec(prompt);
+  const own = /^\/([\w-]+)$/.exec(prompt)?.[1];
+  const name = /^\/([\w-]+)/.exec(prompt)?.[1];
+  const screen = commands.some((c) => c.terminal && c.name === name) && !Object.hasOwn(RUN, name);
+  if (!set && !screen && !(own && Object.hasOwn(RUN, own))) return false;
+  $('#ccInput').value = '';
+  grow();
+  showCommands();
+  if (screen) {
+    openInTerminal(prompt);
+    return true;
+  }
+  if (!set) {
+    RUN[own]();
+    return true;
+  }
+  const [, what, value] = set;
+  const select = $(what === 'model' ? '#ccModel' : '#ccEffort');
+  const option = [...select.options].find((item) => item.value === value.toLowerCase());
+  if (!option && what === 'effort') toast('No effort of that name.');
+  else {
+    if (option) select.value = option.value;
+    if (what === 'model') $('#ccCustom').value = option ? '' : value;
+    toast(`${what === 'model' ? 'Model' : 'Effort'} set to ${option?.text || value}.`);
+  }
+  return true;
+}
+
+async function send() {
+  const side = /^\/btw\s+([\s\S]+)/.exec($('#ccInput').value.trim());
+  if (side) return sideQuestion(side[1]);
+  if (busy) return api().stop();
+  let prompt = $('#ccInput').value.trim();
+  if (!prompt && attachedFiles.length) prompt = 'Look at the attached files.';
+  if (!prompt) return;
+  if (ownCommand(prompt)) return;
+  if (!(await ensureFolder())) return toast('A workspace folder could not be made. Choose one with Change.');
+  // Enter may have been pressed twice meanwhile.
+  prompt = $('#ccInput').value.trim() || (attachedFiles.length ? prompt : '');
+  if (busy || !prompt) return;
+  const files = attachedFiles;
+  attachedFiles = [];
+  renderFiles();
+  const answer = { role: 'assistant', parts: [] };
+  messages.push({ role: 'user', text: files.length ? `${prompt}\n\n${files.map((file) => `[${file.name}]`).join(' ')}` : prompt }, answer);
+  $('#ccInput').value = '';
+  grow();
+  showCommands();
+  setBusy(true);
+  renderThread();
+  const began = Date.now() - 50;
+  let result;
+  try {
+    result = await api().send({ ...settings(), prompt, files, fork: $('#ccFork').checked });
+  } catch (error) {
+    result = { ok: false, error: error.message };
+  }
+  if (result?.id) current = result.id;
+  for (const part of answer.parts) if (part.tool && !part.tool.done) part.tool.stopped = true;
+  if (result?.stopped) answer.stopped = true;
+  else if (!result?.ok) answer.error = result?.error || 'Claude Code did not answer.';
+  $('#ccFork').checked = false;
+  answer.files = await api().made(folder, began);
+  setBusy(false);
+  renderThread();
+  openMadePage(answer);
+  loadUsage(30000);
+  await loadChats();
+}
+
+// For the workspace panel: the folder of the chat on show, and its text box.
+export const claudeFolder = async () => (await ensureFolder()) || '';
+export function composeClaude(text) {
+  $('#ccInput').value = text;
+  grow();
+  $('#ccInput').focus();
+}
+
+// A file Claude wrote is opened in the linked editor, as in Code mode.
+async function openInEditor(path) {
+  const editor = app.prefs.linkedEditor;
+  if (!editor || !path || !window.omni.files) return;
+  await window.omni.files.use(folder);
+  await window.omni.files.openIn(editor, [path]);
+}
+
+function heard(event) {
+  const answer = messages[messages.length - 1];
+  if (!busy || answer?.role !== 'assistant') return;
+  if (event.type === 'start') current = event.id;
+  else if (event.type === 'doing') return setDoing(event);
+  else if (event.type === 'thought') {
+    const last = answer.parts[answer.parts.length - 1];
+    if (last?.thought !== undefined) last.thought += event.text;
+    else answer.parts.push({ thought: event.text, id: `thought-${thoughts += 1}` });
+  } else if (event.type === 'text') {
+    const last = answer.parts[answer.parts.length - 1];
+    if (last?.text !== undefined) last.text += event.text;
+    else answer.parts.push({ text: event.text });
+  } else if (event.type === 'tool') {
+    if (['Write', 'Update'].includes(event.tool.verb)) {
+      writing = event.tool;
+      updateLive(writing);
+    }
+    // Sent once when it starts and again with its answer.
+    const at = answer.parts.findIndex((part) => part.tool?.id === event.tool.id);
+    if (event.tool.done && !event.tool.failed && ['Write', 'Update'].includes(event.tool.verb)) openInEditor(event.tool.target);
+    if (at < 0) answer.parts.push({ tool: event.tool });
+    else answer.parts[at] = { tool: event.tool };
+  }
+  paint();
+}
+
+function grow() {
+  const input = $('#ccInput');
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const speed = () => (document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches
+  ? 0 : Number(getComputedStyle(document.documentElement).getPropertyValue('--t')) || 1);
+// What changes between the two views. The player and the sidebar foot stay put.
+const moving = () => [...document.querySelectorAll('.main > *, .sidebar-inner > :not(.spotify, .sidebar-foot)')].filter((el) => el.offsetParent !== null);
+const fade = (frames, ms, extra) => moving().map((el) => el.animate(frames, { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', ...extra }));
+
+function swap() {
+  // What was open beside one view does not belong to the other.
+  setCanvasOpen(false);
+  // Entrance animations would all start again each time a view comes back.
+  document.body.classList.add('switched');
+  document.querySelectorAll('.message.enter').forEach((el) => el.classList.remove('enter'));
+  document.body.classList.toggle('claude', on);
+  if (!on) {
+    window.omni.files?.use("");
+    app.back();
+  }
+}
+
+const EXTENSIONS = { javascript: 'js', typescript: 'ts', python: 'py', markdown: 'md', bash: 'sh', shell: 'sh', powershell: 'ps1', 'c++': 'cpp', csharp: 'cs', rust: 'rs', ruby: 'rb' };
+
+// Every block of code in a reply can go into the workspace as a file.
+function addKeepButtons() {
+  for (const copy of $('#ccThread').querySelectorAll('.code-block [data-action="copy"]')) {
+    if (copy.parentElement.querySelector('[data-keep]')) continue;
+    copy.insertAdjacentHTML('beforebegin', '<button class="act" type="button" data-keep title="Name it and save it to the workspace"><i class="ph ph-floppy-disk"></i><span>Save</span></button>');
+  }
+}
+
+async function keepBlock(block) {
+  if (!(await ensureFolder())) return toast('A workspace folder could not be made.');
+  const language = String(block.dataset.lang || '').toLowerCase();
+  const extension = EXTENSIONS[language] || (/^[a-z0-9]{1,8}$/.test(language) ? language : 'txt');
+  setCanvasOpen(false);
+  openDraft(folder, `snippet.${extension}`, block.querySelector('code').textContent);
+}
+
+// The buttons on a block of code do what they do in the regular chat.
+function codeAction(event) {
+  const button = event.target.closest('.code-block [data-action], .code-block [data-keep]');
+  if (!button) return;
+  if (button.dataset.keep !== undefined) return keepBlock(button.closest('.code-block'));
+  const block = button.closest('.code-block');
+  const code = block.querySelector('code').textContent;
+  const { action } = button.dataset;
+  if (action === 'copy') navigator.clipboard.writeText(code).then(() => toast('Copied'));
+  else if (action === 'canvas') openCanvas(code, block.dataset.lang);
+  else if (action === 'run') runInWindow(code, block.dataset.lang);
+  else if (action === 'preview') app.preview(button);
+}
+
+// The old view fades out, the new one is filled in, then it fades in.
+async function show(value, at = true) {
+  if (on === value) return;
+  on = value;
+  const turn = ++switching;
+  $('#claudeBtn').setAttribute('aria-pressed', String(on));
+  $('#claudeBtn').classList.toggle('active', on);
+  $('#claudeBtn i').className = `${on ? 'ph-fill' : 'ph'} ph-terminal-window`;
+  const t = at && !document.hidden ? speed() : 0;
+  const ready = on ? refresh() : null;
+  let leaving = [];
+  if (t) {
+    leaving = fade([{ opacity: 1 }, { opacity: 0, translate: '0 6px' }], 120 * t, { fill: 'forwards' });
+    // The chats are waited for a little, so they do not pop in afterwards.
+    await Promise.all([pause(120 * t), ready && Promise.race([ready, pause(350)])]);
+    if (turn !== switching) return leaving.forEach((animation) => animation.cancel());
+  }
+  swap();
+  leaving.forEach((animation) => animation.cancel());
+  if (t) fade([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], 320 * t, { fill: 'backwards' });
+}
+
+// Called whenever Chat or Code is chosen.
+export function syncClaude(mode) {
+  const button = $('#claudeBtn');
+  if (!button) return;
+  $('#claudeSwitch').hidden = mode !== 'code';
+  // At once: the page behind lays itself out for Chat straight away.
+  if (mode !== 'code') show(false, false);
+}
+
+// The pane's buttons, the side card's close, and the ways files are attached.
+function listenForPanels() {
+  $('#ccMoreBtn').addEventListener('click', () => {
+    const open = $('#ccMore').classList.toggle('open');
+    $('#ccMoreBtn').setAttribute('aria-expanded', String(open));
+  });
+  $('#ccSideBtn').addEventListener('click', togglePane);
+  $('#ccDoing button').addEventListener('click', () => (writing ? openLive(writing) : toast('Nothing has been written yet.')));
+  $('#ccAsideClose').addEventListener('click', closeAside);
+  $('#ccPlan').addEventListener('click', showUsage);
+  $('#ccAttach').addEventListener('click', () => $('#ccPick').click());
+  $('#ccPick').addEventListener('change', (event) => {
+    attach([...event.target.files]);
+    event.target.value = '';
+  });
+  $('#ccFiles').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-file-at]');
+    if (!button) return;
+    const file = attachedFiles[button.dataset.fileAt];
+    await leave(button.parentElement);
+    attachedFiles = attachedFiles.filter((item) => item !== file);
+    renderFiles();
+  });
+  $('#cc').addEventListener('dragover', (event) => event.preventDefault());
+  $('#cc').addEventListener('drop', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    attach([...event.dataTransfer.files]);
+  });
+  $('#ccInput').addEventListener('paste', (event) => {
+    if (!event.clipboardData.files.length) return;
+    event.preventDefault();
+    attach([...event.clipboardData.files]);
+  });
+}
+
+export function initClaudeCode(host) {
+  if (!api()) return;
+  app = host;
+  build();
+  initPane({ prefs: app.prefs, persistPrefs: app.persistPrefs, leave, ask: askOnTheSide, save: (request) => api().save(request), reveal: showInFolder, open: openOutside });
+  fillOptions();
+  showFolder();
+  api().onEvent(heard);
+  // Kept, so the app opens next time where it was left.
+  const remember = (value) => {
+    app.prefs.claudeOn = value;
+    app.persistPrefs();
+    show(value);
+  };
+  $('#claudeBtn').addEventListener('click', () => remember(!on));
+  // Choosing Chat or Code, even the one already lit, leaves this view.
+  $('#appMode').addEventListener('click', (event) => { if (on && event.target.closest('[data-appmode]')) remember(false); });
+  // Folding a change away, or open, is kept while the reply is redrawn.
+  $('#ccThread').addEventListener('toggle', (event) => {
+    const id = event.target.dataset?.tool;
+    if (!id) return;
+    (event.target.open ? opened : closed).add(id);
+    (event.target.open ? closed : opened).delete(id);
+  }, true);
+  // Fetched as the pointer arrives, so the view opens already filled.
+  $('#claudeBtn').addEventListener('pointerenter', () => { if (!on && !busy) refresh(); });
+  $('#ccNew').addEventListener('click', () => openChat(null));
+  $('#ccRefresh').addEventListener('click', () => refresh());
+  $('#ccSearch').addEventListener('input', renderList);
+  $('#ccList').addEventListener('click', (event) => {
+    const row = event.target.closest('[data-chat]');
+    if (row) openChat(row.dataset.chat);
+  });
+  $('#ccChange').addEventListener('click', chooseFolder);
+  $('#ccSend').addEventListener('click', send);
+  $('#ccInput').addEventListener('input', () => {
+    grow();
+    showCommands();
+    if ($('#ccInput').value.startsWith('/') && !commands.length) warm();
+  });
+  $('#ccInput').addEventListener('focus', warm);
+  $('#ccCommands').addEventListener('click', (event) => {
+    const row = event.target.closest('[data-command]');
+    if (row) useCommand(row.dataset.command);
+  });
+  $('#ccInput').addEventListener('keydown', (event) => {
+    if (commandKey(event)) return;
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      // While it is working only a side question goes through.
+      if (!busy || $('#ccInput').value.startsWith('/btw ')) send();
+    }
+  });
+  listenForPanels();
+  for (const [id, pref] of [['#ccModel', 'claudeModel'], ['#ccEffort', 'claudeEffort'], ['#ccMode', 'claudeMode']]) {
+    $(id).addEventListener('change', (event) => {
+      // Full access is chosen afresh each time the app is opened.
+      if (event.target.value === 'bypassPermissions') return;
+      app.prefs[pref] = event.target.value;
+      app.persistPrefs();
+    });
+  }
+  $('#ccAddDir').addEventListener('click', async () => {
+    const picked = await api().folder();
+    if (picked && !addDirs.includes(picked)) addDirs.push(picked);
+    $('#ccDirs').innerHTML = addDirs.map((dir, i) => `<span class="pill" title="${escapeHtml(dir)}">${escapeHtml(leaf(dir))}<button type="button" data-dir="${i}" title="Remove"><i class="ph ph-x"></i></button></span>`).join('');
+  });
+  $('#ccDirs').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-dir]');
+    if (!button) return;
+    const dir = addDirs[button.dataset.dir];
+    await leave(button.parentElement);
+    if (addDirs.includes(dir)) addDirs.splice(addDirs.indexOf(dir), 1);
+    button.parentElement.remove();
+    [...$('#ccDirs').querySelectorAll('[data-dir]')].forEach((item, i) => { item.dataset.dir = i; });
+  });
+  $('#ccThread').addEventListener('click', async (event) => {
+    if (event.target.closest('[data-live]')) {
+      event.preventDefault();
+      return writing && openLive(writing);
+    }
+    const file = event.target.closest('[data-file], [data-reveal]');
+    if (file) {
+      event.preventDefault(); // the card does not fold
+      return file.dataset.reveal ? showInFolder(folder, file.dataset.reveal) : openFile(file.dataset.file);
+    }
+    // A link to a file of the folder opens beside the chat; web links open as usual.
+    const link = event.target.closest('a[href]')?.getAttribute('href');
+    if (link && !/^([a-z][a-z0-9+.-]+:|#)/i.test(link)) {
+      event.preventDefault();
+      return openFile(decodeURIComponent(link.split('#')[0]).replace(/:\d+$/, ''));
+    }
+    const idea = event.target.closest('[data-idea]');
+    if (idea) {
+      $('#ccInput').value = IDEAS[idea.dataset.idea][2];
+      grow();
+      return $('#ccInput').focus();
+    }
+    if (event.target.closest('[data-cc-login]')) return signInNow();
+    const act = event.target.closest('[data-cc]');
+    if (act) {
+      const at = Number(act.closest('.message').dataset.i);
+      if (act.dataset.cc === 'copy') return navigator.clipboard.writeText(textOf(messages[at])).then(() => toast('Copied'));
+      if (busy) return toast('Wait for the reply, or stop it first.');
+      const asked = act.dataset.cc === 'edit' ? messages[at] : messages.slice(0, at).findLast((message) => message.role === 'user');
+      if (!asked) return;
+      $('#ccInput').value = asked.text;
+      grow();
+      return act.dataset.cc === 'retry' ? send() : $('#ccInput').focus();
+    }
+    codeAction(event);
+  });
+  // The shortcuts for the chat behind this view would act out of sight.
+  $('#ccAside').addEventListener('click', codeAction);
+  window.addEventListener('keydown', (event) => {
+    if (!on) return;
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      event.stopPropagation();
+      openChat(null);
+    } else if (event.key === 'Escape' && busy) {
+      event.stopPropagation();
+      api().stop();
+    }
+  }, true);
+  syncClaude(app.prefs.mode);
+  if (app.prefs.mode === 'code' && app.prefs.claudeOn) show(true, false);
+}

@@ -17,7 +17,7 @@ let mend = null; // sends a failed program back to the model
 // Run opens a terminal window, as running a program normally does. The Canvas
 // is where its raw output can be seen instead.
 export async function runInWindow(code, lang) {
-  const result = await window.omni?.code?.external(lang, code);
+  const result = await window.omni?.code?.external(lang, code, document.body.dataset.brand);
   if (result?.ok) return notify('Running in its own window.');
   // Not installed: the Canvas offers the download.
   if (result?.missing) return openCanvas(code, lang, true);
@@ -147,7 +147,7 @@ async function runCode() {
   live = false;
   offerFix(null);
   setBusy(true, /^c/.test(language) ? 'Compiling and running. The first build can take a few minutes.' : 'Running...');
-  const result = await window.omni.code.run(language, $('#canvasCode').value).catch((error) => ({ ok: false, output: error.message }));
+  const result = await window.omni.code.run(language, $('#canvasCode').value, document.body.dataset.brand).catch((error) => ({ ok: false, output: error.message }));
   if (mine !== job) return;
   const get = view.querySelector('[data-get]');
   get.hidden = !result.missing;

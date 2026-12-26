@@ -58,6 +58,13 @@ export const DEFAULT_SETTINGS = {
 };
 
 export const DEFAULT_PREFS = {
+  claudeModel: '',
+  claudeEffort: '',
+  claudeMode: 'manual',
+  claudePaneWidth: 460,
+  sidebarWidth: 0, // 0: sized to the window
+  claudeCommands: [], // the last list, so the menu opens at once
+  claudeOn: false,
   model: 'puter|claude-sonnet-5-6',
   persona: 'default',
   customPrompt: '',

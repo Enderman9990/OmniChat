@@ -3,10 +3,13 @@
 import { escapeHtml } from './dom.js';
 import { openCanvas, runInWindow } from './canvas.js';
 import { canvasKind } from './files.js';
+import { claudeFolder, composeClaude } from './claude-code.js';
 
 const $ = (selector) => document.querySelector(selector);
 const open = new Map(); // name -> { text, saved, changed }
 let current = null;
+let shownRoot = ''; // '' for the app's own workspace, else a Claude chat's folder
+const kept = new Map(); // each folder's open tabs
 let toast = () => {};
 let app = { prefs: {}, persistPrefs: () => {} };
 const RUNS = /\.(py|c|cc|cpp|java|html?|svg|js|css|md)$/i;
@@ -106,7 +109,22 @@ function close(name) {
 // Every open tab goes to the editor, the one on show last so it ends in front.
 const tabs = () => [...open.keys()].filter((name) => name !== current).concat(current ? [current] : []);
 
+// Each folder keeps its own tabs, so nothing unsaved is lost by switching.
+async function useRoot(root) {
+  await window.omni?.files?.use(root);
+  if (root === shownRoot) return;
+  kept.set(shownRoot, { files: [...open], current });
+  const back = kept.get(root);
+  open.clear();
+  for (const [name, file] of back?.files || []) open.set(name, file);
+  current = back?.current || null;
+  shownRoot = root;
+}
+
+const inClaude = () => document.body.classList.contains('claude');
+
 export async function openWorkspace() {
+  await useRoot(inClaude() ? await claudeFolder() : '');
   $('#wsOverlay').classList.add('open');
   const editors = await window.omni?.files?.editors() || [];
   $('#wsEditors').innerHTML = editors.map((name) => `<button type="button" class="btn" data-editor="${escapeHtml(name)}"><i class="ph ph-arrow-square-out"></i> ${escapeHtml(name)}</button>`).join('')
@@ -145,7 +163,9 @@ export function initWorkspace(hooks) {
   $('#wsAsk').addEventListener('click', () => {
     const file = open.get(current);
     hide();
-    app.compose(`About ${current}:\n\`\`\`${current.split('.').pop()}\n${file.text}\n\`\`\`\n`);
+    const about = `About ${current}:\n\`\`\`${current.split('.').pop()}\n${file.text}\n\`\`\`\n`;
+    if (inClaude()) composeClaude(about);
+    else app.compose(about);
   });
   $('#filesBtn').addEventListener('click', openWorkspace);
   $('#wsClose').addEventListener('click', hide);

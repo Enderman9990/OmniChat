@@ -3,6 +3,7 @@
 // Tools the model may use: web, files, commands, and MCP servers the user adds.
 // Permissions are decided here in the main process, never by the page.
 const crypto = require('node:crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -342,8 +343,16 @@ function startsProgram(file) {
 
 // ask(details) shows the approval window and resolves true or false.
 function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath }) {
-  const state = { mode: DEFAULT_MODE, workspace: home, servers: '', ...jsonFile.load(file) };
+  const state = { mode: DEFAULT_MODE, workspace: home, servers: '', claudeServers: '', ...jsonFile.load(file) };
+  // Until now there was one list: Chat starts with the same one, so nothing is lost.
+  state.chatServers ??= state.servers;
+  const LISTS = { code: 'servers', chat: 'chatServers', claude: 'claudeServers' };
   if (!MODES.includes(state.mode)) state.mode = DEFAULT_MODE;
+  // Chat and Code each keep their own; Chat starts with what there was.
+  if (!MODES.includes(state.chatMode)) state.chatMode = state.mode;
+  // Which of the two a tool is running for.
+  const view = new AsyncLocalStorage();
+  const mode = () => state[view.getStore() === 'chat' ? 'chatMode' : 'mode'];
   const clients = new Map();
   const save = () => jsonFile.save(file, state);
   const close = () => { clients.forEach((c) => c.close()); clients.clear(); };
@@ -371,24 +380,25 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
     ? { code: { path: file, content } } : {});
 
   async function allow(needed, details) {
-    if (!needed || state.mode === 'full') return;
+    if (!needed || mode() === 'full') return;
     if (!await ask(details)) throw new Error('The user did not allow this.');
   }
   // Read only looks anywhere and changes nothing; other modes ask outside the workspace.
-  const look = (inside, details) => allow(!inside && state.mode !== 'read', details);
+  const look = (inside, details) => allow(!inside && mode() !== 'read', details);
   function changes() {
-    if (state.mode === 'read') throw new Error('Tools are read only. Nothing can be changed.');
+    if (mode() === 'read') throw new Error('Tools are read only. Nothing can be changed.');
   }
 
-  async function servers() {
-    if (state.mode === 'off' || state.mode === 'read') return [];
+  async function servers(kind = 'code') {
+    if (mode() === 'off' || mode() === 'read') return [];
     // All at once, so several servers cost no more time than one.
-    const each = Object.entries(parseServers(state.servers)).map(async ([name, config]) => {
-      let client = clients.get(name);
+    const each = Object.entries(parseServers(state[kind === 'chat' ? 'chatServers' : 'servers'])).map(async ([name, config]) => {
+      const key = `${kind === 'chat' ? 'chat' : 'code'}:${name}`;
+      let client = clients.get(key);
       // One that keeps failing is not started again for every message.
       if (!client || (!client.alive() && Date.now() - client.started > 60000)) {
         const again = !!client;
-        clients.set(name, client = connect(name, config));
+        clients.set(key, client = connect(name, config));
         client.again = again;
       }
       // A server still starting (a first npx download, say) joins a later
@@ -397,7 +407,7 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       // One that had to be started again is not waited for at all.
       const late = new Promise((resolve) => { timer = setTimeout(() => resolve([]), client.again ? 0 : Math.max(0, client.started + 4000 - Date.now())); });
       try {
-        return (await Promise.race([client.ready, late])).map((tool) => ({ server: name, tool }));
+        return (await Promise.race([client.ready, late])).map((tool) => ({ server: name, tool, key }));
       } catch (error) {
         console.warn(error.message);
         return [];
@@ -409,15 +419,15 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
   }
 
   // Servers are started before the first message, so it does not wait for them.
-  const warm = () => { servers().catch((error) => console.warn(error.message)); };
+  const warm = (kind = 'code') => { servers(kind).catch((error) => console.warn(error.message)); };
 
-  async function list() {
-    if (state.mode === 'off') return [];
+  async function list(kind) {
+    if (mode() === 'off') return [];
     // A message is being sent: have a shell ready for the command it may need.
-    if (state.mode !== 'read') prepareShell();
-    const builtIn = TOOLS.filter(([name]) => state.mode !== 'read' || READ_ONLY.has(name))
+    if (mode() !== 'read') prepareShell();
+    const builtIn = TOOLS.filter(([name]) => mode() !== 'read' || READ_ONLY.has(name))
       .map(([name, description, args]) => ({ name, description, args }));
-    const added = (await servers()).map(({ server, tool }) => ({
+    const added = (await servers(kind)).map(({ server, tool }) => ({
       name: `${server}__${tool.name}`, description: (tool.description || '').slice(0, 300), args: tool.inputSchema?.properties || {}
     }));
     return [...builtIn, ...added];
@@ -443,7 +453,7 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       const { full, inside } = locate(String(at));
       const before = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null;
       const content = (append === true || append === 'true') && before !== null ? before + given : given;
-      await allow(state.mode === 'review' || !inside, { title: before === null ? 'Create a file' : 'Change a file', text: full, before, after: content, ...codeFile(full, inside, content) });
+      await allow(mode() === 'review' || !inside, { title: before === null ? 'Create a file' : 'Change a file', text: full, before, after: content, ...codeFile(full, inside, content) });
       // A replaced file is kept, so no change loses anything.
       made.undo = snapshot(backups, [full]);
       if (before !== null && !made.undo) throw new Error('No copy of the old file could be kept, so it was not changed. The disk may be full.');
@@ -514,12 +524,12 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
     }
   };
 
-  async function call(name, args = {}) {
+  async function call(name, args = {}, kind) {
     const made = {};
     try {
-      if (state.mode === 'off') throw new Error('Tools are turned off.');
+      if (mode() === 'off') throw new Error('Tools are turned off.');
       if (Object.hasOwn(run, name)) return { ok: true, output: clip(String(await run[name](args || {}, made))), ...(made.undo ? { undo: made.undo } : {}), ...(made.show ? { show: made.show } : {}) };
-      const match = (await servers()).find(({ server, tool }) => `${server}__${tool.name}` === name);
+      const match = (await servers(kind)).find(({ server, tool }) => `${server}__${tool.name}` === name);
       if (!match) throw new Error(`There is no tool called ${name}.`);
       const json = JSON.stringify(args, null, 2);
       if (wipesDrive(json)) throw new Error('Refused: OmniChat does not format or wipe drives.');
@@ -527,7 +537,7 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       const writes = /(write|create|save)\w*file/i.test(match.tool.name) && typeof args.path === 'string';
       await allow(true, { title: `Use ${match.tool.name} from ${match.server}`, text: json, risk: risk(`${match.tool.name.replace(/_/g, ' ')} ${json}`),
         ...(writes ? codeFile(path.resolve(state.workspace, args.path), locate(args.path).inside, args.content) : {}) });
-      const result = await clients.get(match.server).request('tools/call', { name: match.tool.name, arguments: args }, 60000);
+      const result = await clients.get(match.key).request('tools/call', { name: match.tool.name, arguments: args }, 60000);
       const output = (result.content || []).map((c) => c.text ?? `[${c.type}]`).join('\n');
       return { ok: !result.isError, output: clip(output) };
     } catch (error) {
@@ -549,23 +559,29 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
 
   // Loosening permissions or adding a server is confirmed outside the page.
   async function set(change = {}) {
-    if (MODES.includes(change.mode) && change.mode !== state.mode) {
-      const looser = MODES.indexOf(change.mode) > Math.max(MODES.indexOf(state.mode), MODES.indexOf(DEFAULT_MODE))
-        || (change.mode === 'read' && state.mode !== 'full');
+    for (const field of ['mode', 'chatMode']) {
+      const wanted = change[field];
+      if (!MODES.includes(wanted) || wanted === state[field]) continue;
+      const looser = MODES.indexOf(wanted) > Math.max(MODES.indexOf(state[field]), MODES.indexOf(DEFAULT_MODE))
+        || (wanted === 'read' && state[field] !== 'full');
       const text = {
         full: 'Full access: commands, files anywhere and MCP tools run without asking, including ones that delete. Deleted files may not be recoverable, and a web page the model reads could trick it into running something.',
         auto: 'Auto: files inside the workspace are written without asking. Commands, apps and MCP tools still ask.',
         read: 'Read only: any file on this computer can be read without asking, and nothing is changed. The model can also reach the web, so a page it reads could trick it into sending out what it read.'
-      }[change.mode];
-      if (!looser || await ask({ title: 'Allow more without asking?', text })) state.mode = change.mode;
+      }[wanted];
+      const title = `Allow more without asking in ${field === 'chatMode' ? 'Chat' : 'Code'}?`;
+      if (!looser || await ask({ title, text })) state[field] = wanted;
     }
-    if (typeof change.servers === 'string' && change.servers !== state.servers) {
-      const parsed = parseServers(change.servers);
-      const lines = Object.entries(parsed).map(describeServer);
-      if (!lines.length || await ask({ title: 'Start these MCP servers?', text: lines.join('\n') })) {
-        state.servers = change.servers;
-        close();
-        warm();
+    for (const [kind, field] of Object.entries(LISTS)) {
+      if (typeof change[field] !== 'string' || change[field] === state[field]) continue;
+      const lines = Object.entries(parseServers(change[field])).map(describeServer);
+      const label = { code: 'Code', chat: 'Chat', claude: 'Claude Code' }[kind];
+      if (!lines.length || await ask({ title: 'Start these MCP servers?', text: `For ${label}:\n${lines.join('\n')}` })) {
+        state[field] = change[field];
+        if (kind !== 'claude') {
+          close();
+          view.run(kind, warm, kind);
+        }
       }
     }
     if (typeof change.workspace === 'string') state.workspace = change.workspace;
@@ -575,7 +591,8 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
 
   const cancel = () => stopAll('agent');
 
-  return { info, set, list, call, close, cancel, undo, warm };
+  const within = (action, at) => (...args) => view.run(args[at], action, ...args);
+  return { info, set, list: within(list, 0), call: within(call, 2), close, cancel, undo, warm: (kind = 'code') => view.run(kind, warm, kind) };
 }
 
-module.exports = { exec, stopAll, createAgent, wipesDrive, risk, deleteRisk, publicUrl, parseServers, snapshot, restore, doomed, MODES };
+module.exports = { startsProgram, exec, stopAll, createAgent, wipesDrive, risk, deleteRisk, publicUrl, parseServers, snapshot, restore, doomed, MODES };

@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('omni', {
   },
   files: {
     list: () => ipcRenderer.invoke('files:list'),
+    use: (folder) => ipcRenderer.invoke('files:use', folder),
     read: (name) => ipcRenderer.invoke('files:read', name),
     write: (name, text, changed) => ipcRenderer.invoke('files:write', name, text, changed),
     editors: () => ipcRenderer.invoke('files:editors'),
@@ -35,8 +36,8 @@ contextBridge.exposeInMainWorld('omni', {
     export: () => ipcRenderer.invoke('keys:export')
   },
   code: {
-    run: (lang, code) => ipcRenderer.invoke('code:run', { lang, code }),
-    external: (lang, code) => ipcRenderer.invoke('code:external', { lang, code }),
+    run: (lang, code, kind) => ipcRenderer.invoke('code:run', { lang, code, kind }),
+    external: (lang, code, kind) => ipcRenderer.invoke('code:external', { lang, code, kind }),
     download: (lang) => ipcRenderer.invoke('code:download', lang),
     stop: () => ipcRenderer.invoke('code:stop'),
     input: (text) => ipcRenderer.invoke('code:input', text),
@@ -44,10 +45,30 @@ contextBridge.exposeInMainWorld('omni', {
     onOutput: (listener) => ipcRenderer.on('code:output', (_event, text) => listener(text)),
     onProgress: (listener) => ipcRenderer.on('code:progress', (_event, text) => listener(text))
   },
+  claude: {
+    status: () => ipcRenderer.invoke('claude:status'),
+    chats: () => ipcRenderer.invoke('claude:chats'),
+    read: (id) => ipcRenderer.invoke('claude:read', id),
+    folder: () => ipcRenderer.invoke('claude:folder'),
+    workspace: () => ipcRenderer.invoke('claude:workspace'),
+    send: (options) => ipcRenderer.invoke('claude:send', options),
+    stop: () => ipcRenderer.invoke('claude:stop'),
+    warm: (options) => ipcRenderer.invoke('claude:warm', options),
+    usage: () => ipcRenderer.invoke('claude:usage'),
+    terminal: (options, command) => ipcRenderer.invoke('claude:terminal', options, command),
+    aside: (options, question, history) => ipcRenderer.invoke('claude:aside', options, question, history),
+    file: (cwd, name) => ipcRenderer.invoke('claude:file', cwd, name),
+    reveal: (cwd, name) => ipcRenderer.invoke('claude:reveal', cwd, name),
+    open: (cwd, name) => ipcRenderer.invoke('claude:open', cwd, name),
+    made: (cwd, since) => ipcRenderer.invoke('claude:made', cwd, since),
+    save: (request) => ipcRenderer.invoke('claude:save', request),
+    login: () => ipcRenderer.invoke('claude:login'),
+    onEvent: (listener) => ipcRenderer.on('claude:event', (_event, data) => listener(data))
+  },
   agent: {
     info: () => ipcRenderer.invoke('agent:info'),
-    list: () => ipcRenderer.invoke('agent:list'),
-    call: (name, args) => ipcRenderer.invoke('agent:call', name, args),
+    list: (kind) => ipcRenderer.invoke('agent:list', kind),
+    call: (name, args, kind) => ipcRenderer.invoke('agent:call', name, args, kind),
     cancel: () => ipcRenderer.invoke('agent:cancel'),
     undo: (id) => ipcRenderer.invoke('agent:undo', id),
     set: (change) => ipcRenderer.invoke('agent:set', change),

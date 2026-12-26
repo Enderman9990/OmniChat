@@ -6,7 +6,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const updater = require('./updater');
 const shortcuts = require('./shortcuts');
-const { createAgent, stopAll, snapshot } = require('./agent');
+const { cleanOld } = require('./cleanup');
+const { createClaudeCode, toolView } = require('./claude-code');
+const { createAgent, stopAll, snapshot, risk, parseServers, startsProgram } = require('./agent');
 const { createRunner } = require('./runner');
 const { guard } = require('./webguard');
 const { createHash } = require('node:crypto');
@@ -57,6 +59,8 @@ const ROUTES = {
   '/src/whats-new.js': 'src/whats-new.js',
   '/src/workspace.js': 'src/workspace.js',
   '/src/spotify.js': 'src/spotify.js',
+  '/src/claude-code.js': 'src/claude-code.js',
+  '/src/claude-pane.js': 'src/claude-pane.js',
   '/src/beat.js': 'src/beat.js',
   '/src/puter-bridge.js': 'src/puter-bridge.js',
   '/src/markdown.js': 'src/markdown.js',
@@ -562,7 +566,7 @@ let asking = Promise.resolve();
 let askWindow = null;
 // Bumped by Stop, so questions still waiting their turn are dropped. Chat tools
 // and Canvas code are stopped separately.
-const stops = { agent: 0, code: 0 };
+const stops = { agent: 0, code: 0, claude: 0 };
 let askOwner = null;
 function stop(owner) {
   stops[owner] += 1;
@@ -597,13 +601,17 @@ function askUser(details, owner = 'agent') {
     if (!mainWindow || asked !== stops[owner]) return resolve(false);
     // Over the app, not on the main screen while the app is on another.
     const over = mainWindow.getBounds();
-    const place = { x: Math.round(over.x + (over.width - 640) / 2), y: Math.round(over.y + (over.height - 460) / 2) };
+    // At the app's own scale, and never larger than the screen it opens on.
+    const scale = mainWindow.webContents.getZoomFactor();
+    const area = screen.getDisplayMatching(over).workArea;
+    const size = { width: Math.min(area.width, Math.round(640 * scale)), height: Math.min(area.height, Math.round(460 * scale)) };
+    const place = { x: Math.round(over.x + (over.width - size.width) / 2), y: Math.round(over.y + (over.height - size.height) / 2) };
     // Tied to the app when it is on screen, so it cannot slip behind it. An
     // owned window of a hidden or minimised one would be hidden with it.
     const onScreen = mainWindow.isVisible() && !mainWindow.isMinimized();
     const win = new BrowserWindow({
       ...(onScreen ? { parent: mainWindow, ...place } : {}),
-      alwaysOnTop: true, width: 640, height: 460, title: 'OmniChat approval', icon: ICON,
+      alwaysOnTop: true, ...size, title: 'OmniChat approval', icon: ICON,
       backgroundColor: '#090A0D', autoHideMenuBar: true, frame: false, minimizable: false, maximizable: false, show: false,
       webPreferences: { preload: path.join(__dirname, 'approve-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
     });
@@ -623,6 +631,7 @@ function askUser(details, owner = 'agent') {
       askOwner = null;
       resolve(allowed);
     });
+    win.webContents.once('did-finish-load', () => win.webContents.setZoomFactor(scale));
     win.loadFile(path.join(__dirname, 'approve.html'));
   }));
   asking = next.catch(() => {});
@@ -644,9 +653,14 @@ function getAgent() {
 }
 handleWindowControl('agent:info', () => getAgent().info());
 // The workspace panel. Every path is checked to be inside the workspace.
+let panelFolder = ''; // a Claude chat's folder while the panel shows one
+handleWindowControl('files:use', (_win, folder) => {
+  panelFolder = folder && knownFolder(String(folder)) ? String(folder) : '';
+  return !!panelFolder;
+});
 const inWorkspace = (action) => (_win, ...args) => {
   try {
-    const root = getAgent().info().workspace;
+    const root = panelFolder || getAgent().info().workspace;
     fs.mkdirSync(root, { recursive: true });
     return action(root, ...args);
   } catch (error) {
@@ -685,15 +699,15 @@ handleWindowControl('files:open', inWorkspace((root, editor, files) => {
   workspace.open(root, editor, Array.isArray(files) ? files.map(String) : []);
   return {};
 }));
-handleWindowControl('agent:list', () => getAgent().list());
-handleWindowControl('agent:call', (_win, name, args) => getAgent().call(String(name), args));
+handleWindowControl('agent:list', (_win, kind) => getAgent().list(String(kind || 'code')));
+handleWindowControl('agent:call', (_win, name, args, kind) => getAgent().call(String(name), args, String(kind || 'code')));
 // Running code from the Canvas. The page cannot run anything by itself: unless
 // tools are on Full access, each new piece of code is shown for a yes first.
 let runner = null;
 const getRunner = () => (runner ||= createRunner({ dir: path.join(app.getPath('userData'), 'toolchains'), bundled: path.join(process.resourcesPath, 'bundled'), fetcher: (url, options) => net.fetch(url, options) }));
 const allowedCode = new Set();
 // Why the code may not run, or nothing when it may.
-async function refusal(lang, code) {
+async function refusal(lang, code, kind) {
   const asked = stops.code;
   const stopped = { ok: false, output: 'Stopped.' };
   const state = await getRunner().status(lang);
@@ -701,7 +715,7 @@ async function refusal(lang, code) {
   if (!state.supported) return { ok: false, output: 'This language cannot be run here.' };
   if (state.missing) return state;
   const key = createHash('sha256').update(`${lang}\n${code}`).digest('hex');
-  if ((await getAgent().info()).mode !== 'full' && !allowedCode.has(key)) {
+  if ((await getAgent().info())[kind === 'chat' ? 'chatMode' : 'mode'] !== 'full' && !allowedCode.has(key)) {
     if (!await askUser({ title: 'Run this code', text: code, risk: { level: 'medium', reason: 'Runs on your computer, not in a sandbox' } }, 'code')) return asked === stops.code ? { ok: false, output: 'Not run.' } : stopped;
     allowedCode.add(key);
   }
@@ -712,13 +726,220 @@ async function refusal(lang, code) {
 handleWindowControl('code:external', async (_win, request) => {
   const lang = String(request?.lang);
   const code = String(request?.code);
-  const refused = await refusal(lang, code);
+  const refused = await refusal(lang, code, request?.kind);
   if (refused) return refused;
   const result = await getRunner().external(lang, code);
   if (!result.ok) return { ...result, failed: true };
   const failure = await openTerminal(result.script);
   return failure ? { ok: false, output: failure } : { ok: true };
 });
+
+// Claude Code, the tool installed on this computer, driven from the Code section.
+let claudeCode = null;
+const getClaude = () => (claudeCode ||= createClaudeCode());
+const claudeFolders = new Set(); // folders picked here, besides those chats ran in
+let fullAccessAllowed = false;
+handleWindowControl('claude:status', () => getClaude().status());
+handleWindowControl('claude:chats', () => getClaude().chats());
+handleWindowControl('claude:read', (_win, id) => getClaude().read(String(id)));
+// A new chat gets a folder of its own unless another is chosen. An empty one
+// that no chat used yet is taken again, so they do not pile up.
+handleWindowControl('claude:workspace', () => {
+  const used = new Set(getClaude().chats().map((chat) => path.resolve(chat.cwd)));
+  const day = new Date().toLocaleDateString('sv');
+  try {
+    for (let n = 1; ; n += 1) {
+      const folder = path.join(app.getPath('documents'), 'OmniChat Claude', n === 1 ? day : `${day}-${n}`);
+      if (used.has(folder)) continue;
+      fs.mkdirSync(folder, { recursive: true });
+      if (fs.readdirSync(folder).length) continue;
+      claudeFolders.add(folder);
+      return folder;
+    }
+  } catch {
+    return null;
+  }
+});
+handleWindowControl('claude:folder', async (win) => {
+  const picked = await dialog.showOpenDialog(win, { title: 'Folder for Claude Code', properties: ['openDirectory', 'createDirectory'] });
+  if (picked.canceled) return null;
+  claudeFolders.add(picked.filePaths[0]);
+  return picked.filePaths[0];
+});
+// It reads and changes files there, so the page may not name any folder it likes.
+const knownFolder = (folder) => claudeFolders.has(folder) || getClaude().chats().some((chat) => chat.cwd === folder);
+// Claude Code reads its extra MCP servers from a file only this user can read,
+// so that keys in it do not show in the list of running programs.
+function claudeMcp() {
+  const servers = parseServers(getAgent().info().claudeServers || '');
+  if (!Object.keys(servers).length) return {};
+  const body = JSON.stringify({ mcpServers: servers });
+  const file = path.join(app.getPath('userData'), 'claude-mcp.json');
+  fs.writeFileSync(file, body, { mode: 0o600 });
+  return { mcpConfig: file, mcpHash: require('crypto').createHash('sha1').update(body).digest('hex') };
+}
+const cleanOptions = (request) => ({ ...request, mcpConfig: '', mcpHash: '', ...claudeMcp(), addDirs: (Array.isArray(request?.addDirs) ? request.addDirs : []).filter((folder) => claudeFolders.has(folder)) });
+handleWindowControl('claude:warm', (_win, request) => {
+  const options = cleanOptions(request);
+  // Full access is asked about when something is sent, not before.
+  if (!knownFolder(options.cwd) || (options.mode === 'bypassPermissions' && !fullAccessAllowed)) return [];
+  return getClaude().warm(options);
+});
+handleWindowControl('claude:aside', (_win, request, question, history) => {
+  const options = cleanOptions(request);
+  if (!knownFolder(options.cwd) || (options.mode === 'bypassPermissions' && !fullAccessAllowed)) return { ok: false, error: 'Send a message in this chat first.' };
+  return getClaude().aside(options, String(question), Array.isArray(history) ? history : []);
+});
+handleWindowControl('claude:usage', () => getClaude().usage());
+// A command that needs Claude Code's own screen is opened there.
+handleWindowControl('claude:terminal', (_win, request, typed) => {
+  const options = cleanOptions(request);
+  if (!knownFolder(options.cwd)) return 'Choose the folder for this chat first.';
+  const script = getClaude().terminalScript(options, String(typed));
+  return script ? openTerminal(script) : 'That command could not be opened.';
+});
+// Where a name leads within a chat's folders, links followed; null when outside.
+function inChat(cwd, name) {
+  const root = fs.realpathSync(cwd);
+  let there = path.resolve(root, String(name));
+  const missing = [];
+  // What is not there yet is kept as written; the rest is followed to its end.
+  const exists = (item) => { try { return !!fs.lstatSync(item); } catch { return false; } };
+  while (!exists(there) && path.dirname(there) !== there) {
+    missing.unshift(path.basename(there));
+    there = path.dirname(there);
+  }
+  const target = path.join(fs.realpathSync(there), ...missing);
+  for (const folder of [root, ...[...claudeFolders].map((item) => fs.realpathSync(item))]) {
+    const rest = path.relative(folder, target);
+    if (rest && !rest.startsWith('..') && !path.isAbsolute(rest)) return { root, target, rest };
+  }
+  return null;
+}
+const MOST = 1024 * 1024;
+// A file of a chat's folder, shown in the side panel.
+// What the side panel can show without it being text.
+const MEDIA = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/mp4'
+};
+// A file named by a chat, wherever it is. Network addresses are never touched:
+// asking about one can hand this computer's sign-in to whoever runs it.
+function named(cwd, name) {
+  const file = path.resolve(cwd, String(name));
+  return /^[\\/]{2}/.test(file) || !fs.existsSync(file) ? null : file;
+}
+// A file of a chat's folder, shown in the side panel. Anything that cannot be
+// shown there still says where it is.
+handleWindowControl('claude:file', (_win, cwd, name) => {
+  if (!knownFolder(cwd)) return { error: 'That folder is not part of a chat.' };
+  try {
+    const found = inChat(cwd, name);
+    const file = found?.target || named(cwd, name);
+    if (!file) return { error: 'That file is not there any more.' };
+    const stat = fs.statSync(file);
+    const rel = found ? path.relative(found.root, file).replace(/\\/g, '/') : file;
+    const other = { rel, path: file, size: stat.size, folder: stat.isDirectory() };
+    // Outside the chat's folders nothing is read; it can only be found and opened.
+    if (!found || stat.isDirectory()) return other;
+    const type = MEDIA[path.extname(file).slice(1).toLowerCase()];
+    if (type) return stat.size > 30 * MOST ? other : { ...other, type, data: `data:${type};base64,${fs.readFileSync(file).toString('base64')}` };
+    if (stat.size > MOST) return other;
+    const text = fs.readFileSync(file, 'utf8');
+    return text.includes('\0') ? other : { rel, path: file, text };
+  } catch {
+    return { error: 'That file is not there any more.' };
+  }
+});
+handleWindowControl('claude:reveal', (_win, cwd, name) => {
+  const file = knownFolder(cwd) && named(cwd, name);
+  if (!file) return { error: 'That file is not there any more.' };
+  shell.showItemInFolder(file);
+  return {};
+});
+// Opens a file the way double-clicking it would. A program runs only on a yes.
+handleWindowControl('claude:open', async (_win, cwd, name) => {
+  const file = knownFolder(cwd) && named(cwd, name);
+  if (!file) return { error: 'That file is not there any more.' };
+  const program = !fs.statSync(file).isDirectory() && startsProgram(file);
+  if ((program || !inChat(cwd, file)) && !await askUser({ title: program ? 'Run a program' : 'Open a file outside the workspace', text: file,
+    ...(program ? { risk: { level: 'high', reason: 'Opening this file runs it on your computer' } } : {}) }, 'code')) return {};
+  const failed = await shell.openPath(file);
+  return failed ? { error: failed } : {};
+});
+// The files that appeared or changed while a reply was being made, however it
+// made them (a command's output as much as an edit).
+handleWindowControl('claude:made', (_win, cwd, since) => {
+  if (!knownFolder(cwd)) return [];
+  const skip = new Set(['node_modules', '.git', '.claude', '__pycache__', '.venv', 'venv', '.next']);
+  const made = [];
+  let seen = 0;
+  const walk = (folder, prefix, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (made.length >= 50 || (seen += 1) > 5000) return;
+      if (entry.isDirectory()) {
+        if (depth < 8 && !skip.has(entry.name)) walk(path.join(folder, entry.name), `${prefix}${entry.name}/`, depth + 1);
+      } else if (entry.isFile()) {
+        const stat = fs.statSync(path.join(folder, entry.name), { throwIfNoEntry: false });
+        if (stat && Math.max(stat.mtimeMs, stat.birthtimeMs) >= Number(since)) made.push(`${prefix}${entry.name}`);
+      }
+    }
+  };
+  walk(cwd, '', 0);
+  return made;
+});
+// Saves what was edited in the side panel, under a new name if it was renamed.
+// Anything that would be lost is asked about first (force says go ahead).
+handleWindowControl('claude:save', (_win, request) => {
+  const { cwd, name, from, text, base, force } = request || {};
+  if (!knownFolder(cwd)) return { error: 'That folder is not part of a chat.' };
+  if (typeof text !== 'string' || text.length > MOST) return { error: 'That is too large to save here.' };
+  try {
+    const to = inChat(cwd, String(name).trim());
+    if (!to) return { error: 'Save it inside the chat\'s folder.' };
+    // Files there are run by Git and by Claude Code themselves.
+    if (to.rest.split(path.sep).some((part) => /^\.(git|claude)$/i.test(part))) return { error: 'Files in .git and .claude are not saved from here.' };
+    const source = from ? inChat(cwd, from)?.target : null;
+    const there = fs.existsSync(to.target);
+    if (there && fs.statSync(to.target).isDirectory()) return { error: 'That name is a folder.' };
+    if (!force && there && to.target !== source) return { confirm: 'A file with that name is there already.' };
+    if (!force && source && fs.existsSync(source) && fs.readFileSync(source, 'utf8') !== base) return { confirm: 'The file changed since you opened it.' };
+    fs.mkdirSync(path.dirname(to.target), { recursive: true });
+    if (source && source !== to.target && fs.existsSync(source)) fs.renameSync(source, to.target);
+    fs.writeFileSync(to.target, text);
+    return { rel: path.relative(to.root, to.target).replace(/\\/g, '/'), path: to.target };
+  } catch (error) {
+    return { error: `It could not be saved (${error.code || error.message}).` };
+  }
+});
+handleWindowControl('claude:send', async (win, request) => {
+  const options = cleanOptions(request);
+  if (!knownFolder(options.cwd)) return { ok: false, error: 'Choose the folder for this chat first.' };
+  const asked = stops.claude;
+  if (options.mode === 'bypassPermissions' && !fullAccessAllowed) {
+    fullAccessAllowed = await askUser({ title: 'Give Claude Code full access?', text: options.cwd, risk: { level: 'high', reason: 'It will change files and run commands without asking' } }, 'claude');
+    if (!fullAccessAllowed) return { ok: false, error: 'Full access was not given.' };
+  }
+  if (asked !== stops.claude) return { ok: false, stopped: true };
+  return getClaude().send(options, {
+    event: (event) => { if (!win.isDestroyed()) win.webContents.send('claude:event', event); },
+    ask: (tool, input) => {
+      const command = typeof input.command === 'string' ? input.command : '';
+      // A change is asked about as the lines it takes out and puts in.
+      const view = toolView('', tool, input);
+      const change = view.added || view.removed ? [view.target, ...view.lines.map(([sign, line]) => `${sign} ${line}`)].join('\n') : '';
+      return askUser({ title: `Claude Code wants to use ${tool}`, text: (command || change || JSON.stringify(input, null, 2)).slice(0, 20000),
+        risk: command ? risk(command) : { level: 'medium', reason: 'Changes or reads something on this computer' } }, 'claude');
+    }
+  });
+});
+handleWindowControl('claude:stop', () => {
+  stop('claude');
+  getClaude().stop();
+});
+handleWindowControl('claude:login', () => (getClaude().login() ? '' : 'Claude Code was not found on this computer.'));
 
 // A Python file is started with the Python found here, not with whatever the
 // computer has set for .py files, which can be wrong.
@@ -747,7 +968,7 @@ async function openTerminal(script) {
 handleWindowControl('code:run', async (_win, request) => {
   const lang = String(request?.lang);
   const code = String(request?.code);
-  const refused = await refusal(lang, code);
+  const refused = await refusal(lang, code, request?.kind);
   if (refused) return refused;
   // Shown as it arrives; a program printing without end is cut off.
   let sent = 0;
@@ -776,7 +997,7 @@ handleWindowControl('agent:cancel', () => {
 });
 handleWindowControl('agent:set', async (_win, change) => {
   try {
-    return await getAgent().set({ mode: change?.mode, servers: change?.servers });
+    return await getAgent().set({ mode: change?.mode, chatMode: change?.chatMode, servers: change?.servers, chatServers: change?.chatServers, claudeServers: change?.claudeServers });
   } catch (error) {
     return { ...getAgent().info(), error: error.message };
   }
@@ -840,10 +1061,30 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', showWindow);
+  app.on('will-quit', () => {
+    claudeCode?.stop();
+    claudeCode?.endLogin();
+  });
   app.on('activate', showWindow);
   app.on('before-quit', () => { quitting = true; });
 
-  app.whenReady().then(async () => {
+  // After an update, older copies of the app are deleted to free their space.
+async function removeOldCopies() {
+  if (!app.isPackaged) return;
+  const home = app.getPath('home');
+  const extra = isMac ? ['/Applications', path.join(home, 'Applications')] : process.platform === 'linux' ? [path.join(home, 'Applications')] : [];
+  const { removed, freed } = await cleanOld({
+    platform: process.platform, version: app.getVersion(),
+    current: shortcuts.appPath({ packaged: true, platform: process.platform, execPath: process.execPath, env: process.env }),
+    folders: [app.getPath('downloads'), app.getPath('desktop'), ...extra],
+    note: path.join(app.getPath('userData'), 'copies.json')
+  });
+  if (!removed.length || !Notification.isSupported()) return;
+  const body = `Removed ${removed.length} older ${removed.length === 1 ? 'copy' : 'copies'} of OmniChat and freed ${Math.max(1, Math.round(freed / 1048576))} MB.`;
+  new Notification({ title: 'OmniChat updated', body, icon: ICON }).show();
+}
+
+app.whenReady().then(async () => {
     // Without an Edit menu, macOS has no copy, paste or quit shortcuts.
     Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     try {
@@ -873,6 +1114,7 @@ if (!app.requestSingleInstanceLock()) {
     } catch (error) {
       console.warn('No shortcut', error.message);
     }
+    removeOldCopies().catch((error) => console.warn('Older copies stay', error.message));
     // The portable exe reads this to open the running copy without unpacking again.
     if (process.env.PORTABLE_EXECUTABLE_FILE) {
       try {

@@ -115,6 +115,28 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Link an editor:** files the model writes open there, and what you save there shows up in OmniChat
 - Rename a file with the pen before saving it
 
+### Claude Code
+- In Code mode, the **Claude Code** switch in the title bar turns the app into a window onto the [Claude Code](https://code.claude.com/docs/en/setup) installed on your computer, from its command line or its desktop app, on Windows, macOS and Linux
+- Edits show as added and removed lines, and commands can be opened to see their output
+- Claude Code stays running between messages, so follow-up replies start sooner; the model, effort and everything it reads stay the same
+- Its thinking and what it is writing show as they arrive
+- A side pane with tabs holds side chats, files and whatever is being written; drag its edge to resize it
+- Files in the side pane can be edited, renamed and saved to the workspace, and any code block in a reply can be saved as a file
+- Drag the edge of the chat list to resize it (double-click to reset)
+- **MCP** has its own button: permissions and servers, separate for Chat, Code and Claude Code (they are no longer in the Toolbox)
+- Every file a reply made is listed under it. Text can be edited, pictures, sound and video are shown, and any file (a 3D model, say) can be shown in its folder or opened with its own program
+- The workspace panel works on a Claude chat's folder too, including opening it and its tabs in VS Code
+- The top of the view shows your plan and how much of each limit is used; click it for the reset times
+- Commands that need Claude Code\'s own screen open it in a terminal on the same chat; the commands of your installed plugins are listed too
+- A line above the text box says what it is doing: thinking, writing, searching the web, running a command
+- A new chat gets its own folder in `Documents/OmniChat Claude`; **Change** picks another
+- `/btw` asks a question on the side while it keeps working; files and pictures can be attached, dropped or pasted
+- Type `/` for every slash command it has. Click the panel button on a file to see it beside the chat; a web page it writes opens there by itself
+- The app reopens where you left it: Chat, Code or Claude Code
+- Choose the model, effort and what it may do (ask first, plan only, accept edits, auto, full access). More options: continue as a copy, extra folders, tools it may not use, extra instructions
+- When it asks to use a tool, the same approval window as for other tools appears
+- It runs on your own Claude account and counts against it. The first time, press **Sign in** and finish in your browser. The Claude desktop app's own sign-in is not shared with it
+
 ### Appearance
 - Ten accent colors, any exact color by picker or code, and six dark backgrounds
 - Text and controls scale to your screen by themselves, or pick Auto, Small, Normal, Large or an exact size under Toolbox, App. The app opens maximized
@@ -134,6 +156,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - On macOS, use `Cmd` wherever this page says `Ctrl`
 - Keep running in the tray (Windows and macOS), or pin the window on top. Closing the window offers **Minimize to tray** or **Quit**
 - **Spotify player (Windows and macOS only, Linux is not supported):** while the Spotify app is open, a small player at the foot of the sidebar shows the cover, song and artist and lets you play, pause, skip and move within the song. Its three lines follow the music. No Spotify sign-in; macOS asks once for permission. Turn it off under Toolbox, App
+- **Older copies are removed after an update**, to free space: earlier OmniChat programs next to the running one, on the Desktop, in Downloads and in Applications, plus earlier downloaded installers (`.dmg`, `.zip`, `.deb`). Shortcuts, the running copy, newer copies and other programs are left alone. It happens once for each new version and cannot be undone
 - **Backup and restore** chats, prompts, rankings and preferences in one file, with API keys only if you choose
 - **One-click updates:** the **Update** button downloads the new release from GitHub, checks its SHA-256 and restarts into it on Windows, macOS and Linux. The `.deb` install asks for your password. A copy that cannot replace itself, such as one run from the disk image, opens the releases page instead
 
@@ -229,6 +252,8 @@ OmniChat/
   shortcuts.js       desktop and menu shortcuts
   agent.js           model tools, permissions and MCP
   websearch.js       searches and reads the web
+  cleanup.js         removes older copies after an update
+  claude-code/       finds and runs Claude Code, one file per system
   processes.js       runs commands and stops them
   vault.js           API key encryption
   runner.js          runs Python, C, C++ and Java

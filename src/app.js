@@ -18,8 +18,9 @@ import { applyAppearance, selectSegment, initSpotlight } from './appearance.js';
 import { initCanvas, openCanvas, runInWindow, closeAsk, setCanvasOpen, isCanvasOpen } from './canvas.js';
 import { canvasKind, withFiles } from './files.js';
 import { initVoice } from './voice.js';
-import { initExtras, openToolbox, applyNative } from './extras.js';
+import { initExtras, openToolbox, applyNative, showAgentMode } from './extras.js';
 import { initSpotify } from './spotify.js';
+import { initClaudeCode, syncClaude } from './claude-code.js';
 
 const SUGGESTIONS = {
   chat: [
@@ -546,6 +547,8 @@ function applyMode() {
   if (coder) coder.hidden = coder.disabled = prefs.mode !== 'code';
   if (prefs.mode !== 'code' && prefs.persona === 'coder') setPersona('default');
   else requestAnimationFrame(renderPersona);
+  syncClaude(prefs.mode);
+  showAgentMode();
 }
 function setMode(mode) {
   if (prefs.mode === mode) return;
@@ -1139,6 +1142,37 @@ initReplies({
   showFile: (file) => showFile(file, 'canvas'),
   finished: runInApp
 });
+// The sidebar's right edge is dragged: wider leaves the chat less room.
+function initSidebarResize() {
+  const root = document.documentElement;
+  const sidebar = $('#sidebar');
+  const apply = () => {
+    if (prefs.sidebarWidth) root.style.setProperty('--side-w', `min(${prefs.sidebarWidth}px, 45vw)`);
+    else root.style.removeProperty('--side-w');
+  };
+  sidebar.insertAdjacentHTML('beforeend', '<div class="side-resize no-drag" id="sideResize" title="Drag to resize; double-click to reset"></div>');
+  const handle = $('#sideResize');
+  handle.addEventListener('pointerdown', (event) => {
+    handle.setPointerCapture(event.pointerId);
+    sidebar.classList.add('resizing');
+  });
+  handle.addEventListener('pointermove', (event) => {
+    if (!handle.hasPointerCapture(event.pointerId)) return;
+    prefs.sidebarWidth = Math.round(Math.max(200, Math.min(event.clientX - sidebar.getBoundingClientRect().left, 520)));
+    apply();
+  });
+  handle.addEventListener('lostpointercapture', () => {
+    sidebar.classList.remove('resizing');
+    persistPrefs();
+  });
+  handle.addEventListener('dblclick', () => {
+    prefs.sidebarWidth = 0;
+    apply();
+    persistPrefs();
+  });
+  apply();
+}
+initSidebarResize();
 initAttachments({ activeChat, persist: saveChats, changed: updateSendButton, closeOverlays, models: () => (prefs.arena ? [currentModel(), modelB()] : [currentModel()]) });
 initKeySettings({ prefs, settings: () => settings, useSettings: (next) => { settings = next; }, setModel, modelsChanged: renderModelPill, closeOverlays });
 initCatalogWindow({ prefs, persistPrefs, settings: () => settings, setModel, modelsChanged: renderModelPill, closeOverlays });
@@ -1234,6 +1268,7 @@ if (window.omni?.platform === 'darwin') {
 }
 document.fonts.ready.then(renderPersona);
 const spotify = start('The Spotify player', () => initSpotify(prefs));
+start('Claude Code', () => initClaudeCode({ prefs, persistPrefs, preview: togglePreview, back: () => requestAnimationFrame(renderPersona) }));
 initExtras({
   prefs,
   spotify,

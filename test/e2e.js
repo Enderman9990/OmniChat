@@ -262,15 +262,15 @@ async function run(win) {
   check('Stop closes the question and ends the reply', !asking() && !fs.existsSync(path.join(T, 'OmniChat Workspace', 'stopped.txt')) && await js(`return !$('#sendBtn').classList.contains('stop') && $$('.message.assistant').at(-1).innerText.includes('Stopped')`) === true);
   approve = false;
   await js(`$('#agentBtn').click();await wait(700);`);
-  check('tools tab lists modes', await js(`return $$('#toolBody [data-mode]').length===5 || $('#toolBody').innerText`));
+  check('the MCP window lists the permission modes', await js(`return $$('#mcpRules [data-mode]').length===5 || $('#mcpBody').innerText`));
   await shot('tools-tab');
   await js(`$('[data-mode="off"]').click();await wait(600);`);
   check('tools can be turned off', await js(`return $('#agentLabel').textContent==='Tools: Off' || $('#agentLabel').textContent`));
-  await js(`$('#toolClose').click();`);
+  await js(`$('#mcpClose').click();`);
 
   // Undo from the chat.
   approve = true;
-  await js(`$('#toolBtn').click();await wait(200);$('[data-tool="tools"]').click();await wait(300);$('[data-mode="review"]').click();await wait(600);$('#toolClose').click();$('#newChatBtn').click();`);
+  await js(`$('#mcpBtn').click();await wait(600);$('[data-mode="review"]').click();await wait(600);$('#mcpClose').click();$('#newChatBtn').click();`);
   await js(`window.puter.ai.chat=async(m)=>{const reply=m.at(-1).content.startsWith('Result of')?'Made it.':'<tool_call>{"name":"write_file","arguments":{"path":"undo.txt","content":"temporary"}}</tool_call>';return (async function*(){yield{text:reply}})()};`);
   await send('make undo.txt');
   // The Allow window takes longer on some machines, so the button is waited for.
@@ -657,7 +657,7 @@ async function run(win) {
   check('the name and Senior Coder follow the mode', inCode === 'OmniCode true' && inChat === 'OmniChat false' && await js(`return $('#personaSelect').value`) === 'default' || [inCode, inChat]);
 
   // A code file a tool wants to write is shown in the app first.
-  await js(`$('#toolBtn').click();await wait(200);$('[data-tool="tools"]').click();await wait(300);$('[data-mode="review"]').click();await wait(600);$('#toolClose').click();`);
+  await js(`$('#mcpBtn').click();await wait(600);$('[data-mode="review"]').click();await wait(600);$('#mcpClose').click();`);
   const propose = async (name) => {
     await js(`$('#newChatBtn').click();window.puter.ai.chat=async(m)=>{const reply=m.at(-1).content.startsWith('Result of')?'Done.':'<tool_call>{"name":"write_file","arguments":{"path":"${name}","content":"<h1>hi</h1>"}}</tool_call>';return (async function*(){yield{text:reply}})()};`);
     await send(`make ${name}`);

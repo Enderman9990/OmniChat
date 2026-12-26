@@ -254,7 +254,7 @@ async function runCall(turn, part, call, shown) {
   const refused = refusal(turn, part, call);
   if (refused) return { ok: false, output: refused };
   try {
-    return await unlessStopped(window.omni.agent.call(call.name, call.args), turn.signal);
+    return await unlessStopped(window.omni.agent.call(call.name, call.args, document.body.dataset.brand), turn.signal);
   } catch (error) {
     if (turn.signal.aborted) window.omni.agent.cancel(); // ends the command itself too
     Object.assign(shown, { ok: false, output: 'Stopped' });

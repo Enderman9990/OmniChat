@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' data: https://unpkg.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src *; frame-src 'self' http://localhost:47615; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' data: https://unpkg.com https://fonts.gstatic.com; img-src 'self' data: blob:; media-src data:; connect-src *; frame-src 'self' http://localhost:47615; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OmniChat</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -44,9 +44,10 @@
     </div>
     <div class="title-tools no-drag">
       <button class="tool-btn" id="updateBtn" title="Check for updates"><i class="ph ph-arrows-clockwise"></i><span>Update</span></button>
-      <button class="tool-btn no-drag spot" id="agentBtn" title="Tools the model can use (MCP)"><i class="ph ph-plugs-connected"></i><span id="agentLabel">Tools</span></button>
+      <button class="tool-btn no-drag spot" id="agentBtn" title="Permissions and MCP servers"><i class="ph ph-wrench"></i><span id="agentLabel">Tools</span></button>
       <button class="icon-btn" id="filesBtn" title="Workspace files"><i class="ph ph-files"></i></button>
       <button class="icon-btn" id="toolBtn" title="Toolbox: prompts, backup, ranking, app"><i class="ph ph-toolbox"></i></button>
+      <button class="tool-btn no-drag spot" id="mcpBtn" title="MCP servers and permissions: separate for Chat, Code and Claude Code"><i class="ph-fill ph-plugs"></i><span>MCP</span></button>
       <button class="icon-btn" id="canvasBtn" title="Live Canvas (Ctrl+\)"><i class="ph ph-frame-corners"></i></button>
       <button class="icon-btn" id="drawerBtn" title="Customize"><i class="ph ph-sliders-horizontal"></i></button>
     </div>
@@ -255,13 +256,28 @@
   <div class="overlay" id="toolOverlay">
     <div class="modal toolbox" role="dialog" aria-label="Toolbox">
       <div class="modal-head">
-        <div><h2><i class="ph-fill ph-toolbox"></i>Toolbox</h2><p>Prompts, tools, backups, model ranking and app options.</p></div>
+        <div><h2><i class="ph-fill ph-toolbox"></i>Toolbox</h2><p>Prompts, backups, model ranking and app options.</p></div>
         <button type="button" class="icon-btn" id="toolClose" title="Close"><i class="ph ph-x"></i></button>
       </div>
       <div class="modal-tabs"><div class="segmented" id="toolTabs" role="tablist"><span class="thumb"></span>
-        <button type="button" data-tool="prompts"><i class="ph ph-lightning"></i>Prompts</button><button type="button" data-tool="schedule"><i class="ph ph-clock"></i>Schedule</button><button type="button" data-tool="tools"><i class="ph ph-plugs-connected"></i>Tools</button><button type="button" data-tool="backup"><i class="ph ph-floppy-disk"></i>Backup</button><button type="button" data-tool="ranking"><i class="ph ph-trophy"></i>Ranking</button><button type="button" data-tool="app"><i class="ph ph-app-window"></i>App</button>
+        <button type="button" data-tool="prompts"><i class="ph ph-lightning"></i>Prompts</button><button type="button" data-tool="schedule"><i class="ph ph-clock"></i>Schedule</button><button type="button" data-tool="backup"><i class="ph ph-floppy-disk"></i>Backup</button><button type="button" data-tool="ranking"><i class="ph ph-trophy"></i>Ranking</button><button type="button" data-tool="app"><i class="ph ph-app-window"></i>App</button>
       </div></div>
       <div class="modal-body" id="toolBody"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="mcpOverlay">
+    <div class="modal mcp-modal" role="dialog" aria-label="MCP">
+      <div class="modal-head">
+        <div><h2><i class="ph-fill ph-plugs"></i>MCP</h2><p>Chat, Code and Claude Code each have their own permissions and servers.</p></div>
+        <button type="button" class="icon-btn" id="mcpClose" title="Close"><i class="ph ph-x"></i></button>
+      </div>
+      <div class="modal-tabs"><div class="segmented" id="mcpTabs" role="tablist"><span class="thumb"></span>
+        <button type="button" data-mcp="chat"><i class="ph ph-chat-circle"></i>Chat</button><button type="button" data-mcp="code"><i class="ph ph-code"></i>Code</button><button type="button" data-mcp="claude"><i class="ph ph-terminal-window"></i>Claude Code</button>
+      </div></div>
+      <div class="modal-body" id="mcpBody"><div id="mcpRules"></div><div class="tool-card spot"><strong><i class="ph-fill ph-plugs"></i><span id="mcpTitle"></span></strong><span id="mcpAbout"></span>
+        <textarea id="mcpServers" rows="9" spellcheck="false" placeholder='{"mcpServers": {"name": {"command": "npx", "args": ["-y", "package"]}}}'></textarea>
+        <button type="button" class="btn primary" id="mcpSave"><i class="ph ph-floppy-disk"></i> Save servers</button></div></div>
     </div>
   </div>
 
