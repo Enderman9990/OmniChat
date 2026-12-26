@@ -48,6 +48,7 @@ process.stdin.on('data', (chunk) => {
       out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'Weighing it.' } } });
       if (prompt === 'wait') out({ type: 'stream_event', event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'w1', name: 'Write' } } });
       if (prompt === 'wait') out({ type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"file_path":"page.html","content":"<h1>Half writ' } } });
+      if (prompt === '/newthing') { out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: "/newthing isn't available in this environment." } } }); return out({ type: 'result', subtype: 'success', is_error: false, result: 'done' }); }
       if (prompt === 'wait') return out({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'server_tool_use', name: 'web_search' } } });
       out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Working on **it**.' } } });
       out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path: 'made.txt' } }] } });
@@ -156,7 +157,9 @@ async function tool() {
   const pids = () => fs.readFileSync(path.join(work, 'pids.txt'), 'utf8').trim().split(' ');
   fs.rmSync(path.join(work, 'pids.txt'));
   const listed = await code.warm({ cwd: work });
-  check('it lists every command before anything is sent', listed.map((c) => c.name).join() === 'compact,context,config,hooks' && listed.at(-1).terminal === true || listed);
+  check('it lists every command before anything is sent', listed.slice(0, 4).map((c) => c.name).join() === 'compact,context,config,hooks' && listed[3].terminal === true || listed);
+  // Too few could be read from this stand-in, so the known ones fill in.
+  check('a copy that cannot be read still offers the usual commands', ['theme', 'rewind'].every((name) => listed.some((c) => c.name === name && c.terminal)) || listed.length);
   const script = fs.readFileSync(code.terminalScript({ cwd: work, id: ids[0] }, '/hooks'), 'utf8');
   check('a terminal command opens the same chat with it typed', script.includes(`--resume ${ids[0]}`) && script.includes('/hooks') && script.includes(work) || script);
   check('nothing else can be put into that script', ['/hooks & calc', '/hooks "x', 'calc', '/hooks\ncalc'].every((bad) => code.terminalScript({ cwd: work }, bad) === null));
@@ -399,6 +402,15 @@ async function ui(win) {
   await js(`$('#ccPaneBody [data-reveal]').click(); await wait(500);`);
   check('and can be shown in its folder', shown.length === 1 && shown[0].endsWith('model.glb') || shown);
   check('a network address is never touched', await js(`const a = await window.omni.claude.reveal(${JSON.stringify(work)}, '//server/share/x'); return !!a.error`) === true && shown.length === 1);
+  // Linux starts a real terminal program, so this is left to the other two.
+  if (process.platform !== 'linux') {
+    const opened = [];
+    const openPath = shell.openPath;
+    shell.openPath = async (file) => { opened.push(fs.readFileSync(file, 'utf8')); return ''; };
+    await js(`$('#ccInput').value='/newthing'; $('#ccSend').click(); await wait(4000);`);
+    check('a command only the terminal has, new ones too, is opened there', opened.length === 1 && opened[0].includes('/newthing') && await js(`return $$('#ccThread .message.assistant').at(-1).innerText.includes('works only in')`) === true || [opened, await js(`return $('#ccThread').innerText.slice(-400)`)]);
+    shell.openPath = openPath;
+  }
   check('the page cannot name another folder', await js(`return (await window.omni.claude.send({ prompt: 'go', cwd: ${JSON.stringify(T)} })).ok === false`));
   await js(`$('#claudeBtn').click(); await wait(1200);`);
   check('switching back brings the usual view', await js(`return !document.body.classList.contains('claude') && getComputedStyle($('#cc')).display === 'none' && getComputedStyle($('#input')).display !== 'none'`));

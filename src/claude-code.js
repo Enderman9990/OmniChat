@@ -574,6 +574,21 @@ async function openInTerminal(typed) {
   return toast(failed || `Opened ${typed.split(' ')[0]} in Claude Code's terminal.`);
 }
 
+// Claude Code says itself when a command is only for its terminal, whatever
+// version it is, so such a command is opened there and remembered.
+async function sentToTerminal(prompt, answer) {
+  const name = /^\/([\w-]+)/.exec(prompt)?.[1];
+  if (!name || textOf(answer).trim().replace(/\.$/, '') !== `/${name} isn't available in this environment`) return;
+  answer.parts = [{ text: `/${name} works only in Claude Code's terminal, so it was opened there.` }];
+  const known = commands.find((command) => command.name === name);
+  if (known) known.terminal = true;
+  else commands.push({ name, about: '', hint: '', terminal: true });
+  app.prefs.claudeCommands = commands;
+  app.persistPrefs();
+  renderThread();
+  await openInTerminal(prompt);
+}
+
 // What is typed for the app itself, not for Claude: true when it was handled.
 function ownCommand(prompt) {
   // /model opus and /effort high move the dropdowns, so they stay chosen.
@@ -643,6 +658,7 @@ async function send() {
   setBusy(false);
   renderThread();
   openMadePage(answer);
+  await sentToTerminal(prompt, answer);
   loadUsage(30000);
   await loadChats();
 }

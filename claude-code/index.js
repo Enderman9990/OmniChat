@@ -373,6 +373,10 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     /name:"([a-z][a-z0-9-]{1,30})",(?:[a-zA-Z]+:[^{}()]{0,80},){0,4}?type:"(?:local|local-jsx|prompt)"/g
   ];
 
+  // Claude Code's commands as of 2.1.337, for a copy whose program cannot be read
+  // this way. A command added later still works: see "isn't available" in the view.
+  const KNOWN = 'access add-dir advisor agents artifacts auto-mode-setup autocompact autofix-pr background branch brief btw bug cd clear cloud-plugins color compact config context copy daemon design-consent design-login design-revoke desktop diff effort exit export extra-usage fast feedback focus fork goal heapdump help hooks ide import init insights install install-github-app install-slack-app list-agents login logout mcp memory mobile model output-style passes pause-memory permissions plan plugin powerup privacy-settings project recap release-notes reload-plugins reload-skills remote-control remote-env rename restart resume rewind scroll-speed session setup-bedrock setup-vertex skill-doctor skills status statusline stop subtask tasks team-onboarding teleport terminal-setup theme tui ultraplan ultrareview upgrade usage usage-credits use-case version voice web-setup wellbeing workflows'.split(' ');
+
   // Every command the installed program defines, read out of the program itself:
   // many are only for its terminal screen and are not in the list it reports.
   function builtins() {
@@ -394,7 +398,11 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
         tail = text.slice(-600);
       });
       stream.on('error', () => resolve([]));
-      stream.on('end', () => resolve([...found].filter(([name]) => !INTERNAL.includes(name)).map(([name, about]) => ({ name, about }))));
+      stream.on('end', () => {
+        // Only a handful found means this copy is packed differently.
+        if (found.size < 20) for (const name of KNOWN) if (!found.has(name)) found.set(name, '');
+        resolve([...found].filter(([name]) => !INTERNAL.includes(name)).map(([name, about]) => ({ name, about })));
+      });
     });
     scanned = { file, list };
     return list;

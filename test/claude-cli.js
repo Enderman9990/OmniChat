@@ -82,7 +82,7 @@ async function chat() {
   check('the chat is listed', code.chats().some((c) => c.id === allowed.id && c.title) || code.chats());
   const messages = await code.read(allowed.id);
   check('and reads back with its change', messages.some((m) => m.parts?.some((p) => p.tool?.lines.some(([sign, text]) => sign === '+' && text === 'ok'))) || messages);
-  const again = await code.send({ ...options, id: allowed.id, mode: 'plan' }, hooks);
+  const again = await code.send({ ...options, id: allowed.id, mode: 'acceptEdits' }, hooks);
   check('a chat is continued under the same id', again.ok && again.id === allowed.id || again);
   if (!again.ok) console.log('INFO events', JSON.stringify(events).slice(-1500));
   events.length = 0;
