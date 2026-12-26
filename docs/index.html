@@ -3,329 +3,363 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OmniChat: AI chat and local coding, no API key required</title>
-<meta name="description" content="A free, open-source desktop AI chat and coding app for Windows, macOS and Linux. Free Puter models, your own keys, or Ollama.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='4' transform='rotate(45 16 16)' fill='%233b82f6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<title>OmniChat: AI chat and local coding for your desktop</title>
+<meta name="description" content="An open-source desktop AI chat and coding app. Use Puter.js limited free or paid credits, link your paid Claude account for Claude Code, add your own keys, or run local models.">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/duotone/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/fill/style.css">
 <style>
-@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
-:root{--a:#3b82f6;--rgb:59,130,246;--a2:var(--a);--bg:#08080a;--card:rgba(16,16,20,.86);--line:rgba(255,255,255,.09);--text:#f4f4f5;--muted:#a1a1aa;--spring:cubic-bezier(.34,1.56,.64,1)}
+:root{color-scheme:dark;--bg:#090A0D;--card:#101217;--line:rgba(255,255,255,.08);--text:#E6E8EC;--muted:#8B929E;--accent:#5B86FF;--display:Inter,system-ui,sans-serif;--sans:Inter,system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--spring:cubic-bezier(.16,1,.3,1)}
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;scroll-padding-top:90px}
-body{background:var(--bg);color:var(--text);font:15.5px/1.65 'Plus Jakarta Sans',system-ui,sans-serif;overflow-x:hidden}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font:500 15px/1.65 var(--sans);overflow-x:clip}
 a{color:inherit;text-decoration:none}
-[hidden]{display:none!important}
-.mark{width:22px;height:22px;flex:none}.mark rect{fill:var(--a)}.mark path{stroke:#08080a;stroke-width:2;stroke-linecap:round}
-header::before{content:'';position:absolute;left:-10%;top:-20%;width:70%;height:90%;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(var(--rgb),.16),transparent);animation:drift 20s ease-in-out infinite alternate}
-.aurora::after{content:'';position:absolute;inset:-60px 0;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:56px 56px;-webkit-mask:radial-gradient(ellipse at 50% 20%,#000,transparent 75%);mask:radial-gradient(ellipse at 50% 20%,#000,transparent 75%)}
-.screen.solo{grid-template-columns:1fr}.screen.solo .side{display:none}.screen.solo .pane{border:0}
-.perms{flex-wrap:wrap;border-radius:12px}
-.perm-note{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:8px 11px;transition:box-shadow .3s,border-color .3s}
-.perm-note i{color:var(--a);font-size:17px;flex:none}.perm-note.glow{border-color:var(--a);box-shadow:0 0 18px rgba(var(--rgb),.45)}
-.cost{font:11px 'JetBrains Mono',monospace;color:var(--muted)}
-body::after{content:'';position:fixed;inset:0;z-index:40;pointer-events:none;opacity:.025;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-code,kbd,pre{font-family:'JetBrains Mono',monospace;font-size:12.5px}
-:focus-visible{outline:2px solid var(--a);outline-offset:3px}
-.wrap{width:min(1120px,100% - 32px);margin:0 auto}
-#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-.aurora{position:fixed;inset:0;z-index:-2;overflow:hidden;pointer-events:none}
-.aurora i{position:absolute;width:70vmax;height:70vmax;will-change:transform;background:radial-gradient(closest-side,rgba(var(--rgb),.13),transparent);animation:drift 18s ease-in-out infinite alternate}
-.aurora i:nth-child(1){left:-25vmax;top:-25vmax}
-.aurora i:nth-child(2){right:-30vmax;top:10vh;background:radial-gradient(closest-side,rgba(var(--rgb),.07),transparent);animation-duration:23s;animation-delay:-8s}
-.aurora i:nth-child(3){left:20vw;bottom:-40vmax;animation-duration:29s;animation-delay:-4s}
-@keyframes drift{to{transform:translate(12vw,9vh) scale(1.25) rotate(40deg)}}
-nav{position:sticky;top:10px;z-index:30;width:min(1120px,100% - 20px);margin:10px auto 0;display:flex;align-items:center;gap:16px;padding:10px 16px;border:1px solid var(--line);border-radius:99px;background:rgba(10,10,14,.66);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;white-space:nowrap}
-.logo b{width:13px;height:13px;border-radius:4px;transform:rotate(45deg);background:var(--a);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
-.badge{font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 10px;white-space:nowrap}
-.badge::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--a);animation:pulse 2s infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(var(--rgb),.8)}100%{box-shadow:0 0 0 9px transparent}}
-.links{display:flex;gap:18px;margin-left:auto;font-size:13.5px;color:var(--muted)}
-.links a:hover{color:var(--text)}
-.orbs{display:flex;gap:8px}
-.orbs button{width:15px;height:15px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);transition:transform .3s var(--spring)}
-.orbs button:hover{transform:scale(1.4)}
-.orbs button[aria-pressed=true]{outline:2px solid var(--c);outline-offset:3px}
-.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 24px;border-radius:99px;font-weight:600;font-size:14px;overflow:hidden;isolation:isolate;border:2px solid transparent;background:linear-gradient(#111113,#111113) padding-box,conic-gradient(from var(--ang),var(--a),transparent 30%,var(--a2) 55%,transparent 80%,var(--a)) border-box;animation:turn 4s linear infinite;transition:transform .35s var(--spring),box-shadow .3s}
-.btn.primary{background:linear-gradient(var(--a),var(--a)) padding-box,conic-gradient(from var(--ang),#fff,var(--a) 30%,var(--a2) 60%,var(--a) 80%,#fff) border-box;color:#07070a;}
-.btn:hover{box-shadow:0 0 0 4px rgba(var(--rgb),.18)}
-@keyframes turn{to{--ang:360deg}}
-.ripple{position:absolute;width:12px;height:12px;margin:-6px;border-radius:50%;background:rgba(255,255,255,.55);pointer-events:none;animation:ripple .7s ease-out forwards}
-@keyframes ripple{to{transform:scale(22);opacity:0}}
-nav .btn{padding:6px 15px;font-size:13px}
-header{padding:88px 0 30px}
-h1,h2,h3{font-family:'Space Grotesk',sans-serif;letter-spacing:-.04em}
-h1{font-size:clamp(38px,6.6vw,76px);font-weight:700;line-height:1.02;max-width:900px}
-h1 .w{display:inline-block;white-space:nowrap}
-h1 .c{display:inline-block;animation:drop .9s var(--spring) both;animation-delay:calc(var(--i)*22ms)}
-h1 .w.soft{color:var(--muted)}
-@keyframes drop{from{opacity:0;transform:translateY(.7em) rotateX(-90deg) scale(.6)}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+code{font:500 12px var(--mono);overflow-wrap:anywhere}
+.wrap{width:min(1180px,100% - 40px);margin:0 auto}
 
-.lead{color:var(--muted);font-size:clamp(15px,2vw,18px);max-width:56ch;margin:24px 0 30px}
+/* moving film grain, and two slow red glows behind everything */
+.grain{position:fixed;inset:-120px;z-index:40;pointer-events:none;opacity:.06;animation:grain 1.1s steps(6) infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+@keyframes grain{0%{translate:0 0}20%{translate:-60px 30px}40%{translate:40px -50px}60%{translate:-30px -20px}80%{translate:50px 40px}}
+.glow{position:fixed;z-index:-1;width:80vmax;height:80vmax;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(91,134,255,.11),transparent);animation:drift 19s ease-in-out infinite alternate}
+.glow.a{left:-30vmax;top:10vh}
+.glow.b{right:-40vmax;bottom:-30vmax;animation-duration:27s;animation-delay:-9s}
+@keyframes drift{to{translate:18vw 14vh;scale:1.25}}
+.progress{position:fixed;left:0;top:0;right:0;height:3px;z-index:50;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+
+/* hero */
+.hero{position:relative;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:90px 0 60px}
+#sky{position:absolute;inset:0;width:100%;height:100%;z-index:-1;-webkit-mask:linear-gradient(#000 80%,transparent);mask:linear-gradient(#000 80%,transparent)}
+.brand{position:absolute;top:26px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;font:500 11px var(--mono);letter-spacing:.26em;text-transform:uppercase;color:var(--muted)}
+.logo{display:flex;align-items:center;gap:11px;color:var(--text);font:700 15px var(--display);letter-spacing:0;text-transform:none}
+.logo img{display:block;filter:drop-shadow(0 0 14px rgba(91,134,255,.55));transition:rotate .8s var(--spring)}
+.logo:hover img{rotate:180deg}
+h1,h2,h3,.big,.row-text{font-family:var(--display);font-weight:800}
+h1{font-size:clamp(36px,6.2vw,84px);line-height:1.1;letter-spacing:-.05em}
+h1 .line{display:block;overflow:hidden;padding:0 .08em .1em 0;margin-bottom:-.06em}
+h1 .line>span{display:inline-block;transform-origin:left bottom;animation:rise 1.15s var(--spring) both}
+h1 .line+.line>span{animation-delay:.13s}
+@keyframes rise{from{transform:translateY(125%) skewY(4deg)}}
+/* the red bar wipes across, then the word shows on it */
+.hl{position:relative;display:inline-block;padding:0 .2em;isolation:isolate}
+.hl::before{content:'';position:absolute;inset:.06em 0 0;z-index:-1;border-radius:.16em;background:var(--accent);animation:wipe .9s .75s var(--spring) both}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0 round .16em)}to{clip-path:inset(0 0 0 0 round .16em)}}
+.make{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:30px;font:700 clamp(18px,2.4vw,30px) var(--display);color:var(--muted)}
+.swap{display:inline-grid;background:var(--accent);color:var(--bg);border-radius:8px;padding:5px 16px;overflow:hidden}
+.swap span{grid-area:1/1;transform:translateY(130%);opacity:0;transition:transform .7s var(--spring),opacity .3s}
+.swap span.on{transform:none;opacity:1}
+.swap span.out{transform:translateY(-130%)}
+.lead{font-size:clamp(16px,1.6vw,20px);color:var(--muted);max-width:640px;margin:22px 0 28px}
 .cta{display:flex;flex-wrap:wrap;gap:14px}
-.btn{border-radius:10px!important}
-.fine{font-size:12px;color:#71717a;margin-top:16px}
-.tilt{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);transform:perspective(1000px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s var(--spring),box-shadow .3s}
-.tilt::before{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(260px circle at var(--x,50%) var(--y,50%),var(--a),transparent 60%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
-.tilt::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(520px circle at var(--x,50%) var(--y,50%),rgba(255,255,255,.09),rgba(var(--rgb),.09) 25%,transparent 55%)}
-.tilt:hover{transition:transform .08s linear,box-shadow .3s;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 24px rgba(0,0,0,.45)}
-.tilt:hover::before,.tilt:hover::after{opacity:1}
-.app{margin:60px auto 0;text-align:left;font-size:13px;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 18px 40px rgba(0,0,0,.5)}
-.bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
-.seg{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:99px}
-.seg button,.pill{padding:4px 12px;border-radius:99px;color:var(--muted);font-size:12px;white-space:nowrap;transition:background .25s,color .25s,transform .3s var(--spring)}
-.seg button[aria-pressed=true],.pill[aria-pressed=true]{background:rgba(var(--rgb),.2);color:var(--a);box-shadow:0 0 14px rgba(var(--rgb),.35)}
-.pill{border:1px solid var(--line)}
-.pill:hover{transform:translateY(-2px)}
-select{background:#18181b;color:var(--text);border:1px solid var(--line);border-radius:99px;padding:4px 10px;font:500 12px 'Plus Jakarta Sans',sans-serif;max-width:100%}
-.tag{border:1px solid var(--line);border-radius:99px;padding:3px 11px;font-size:12px;display:inline-flex;gap:6px;align-items:center}
-.lock{margin-left:auto}
-.lock i{display:inline-block;color:var(--a);transition:transform .45s var(--spring)}
-.lock[aria-checked=true]{border-color:var(--a);box-shadow:0 0 18px rgba(var(--rgb),.5)}
-.lock[aria-checked=true] i{transform:rotate(-12deg) scale(1.25)}
-.screen{display:none;grid-template-columns:1fr 1fr;min-height:390px}
-.screen.on{display:grid;animation:swap .55s var(--spring)}
-@keyframes swap{from{opacity:0;transform:translateX(24px) scale(.98)}}
-.pane{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.pane+.pane{border-left:1px solid var(--line)}
-.me{align-self:flex-end;background:rgba(var(--rgb),.18);border-radius:12px 12px 3px 12px;padding:8px 12px}
-.reply{white-space:pre-wrap;color:#d4d4d8;min-height:112px}
-.reply::after{content:'▍';color:var(--a);text-shadow:0 0 10px var(--a);animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.compose{margin-top:auto;border:1px solid rgba(var(--rgb),.5);border-radius:14px;padding:11px 14px;color:#71717a;display:flex;justify-content:space-between;align-items:center;box-shadow:0 0 24px rgba(var(--rgb),.14)}
-.compose i{font-size:26px;color:var(--a)}
-.muted{color:var(--muted);font-size:12px}
-.widget{flex:1;min-height:230px;border-radius:14px;background:#0c0c11;display:grid;place-items:center;position:relative;overflow:hidden}
-.ring{width:150px;height:150px;border-radius:50%;background:conic-gradient(from var(--ang),var(--a),var(--a2),transparent 70%,var(--a));animation:turn 3s linear infinite;display:grid;place-items:center}
-.ring span{width:134px;height:134px;border-radius:50%;background:#0c0c11;display:grid;place-items:center;font:600 22px 'JetBrains Mono',monospace}
-pre{background:#0c0c11;border-radius:14px;padding:14px;overflow:auto;color:#d4d4d8;flex:1}
-.toast{position:absolute;right:14px;bottom:14px;z-index:5;background:#18181b;border:1px solid var(--a);border-radius:12px;padding:10px 14px;box-shadow:0 0 30px rgba(var(--rgb),.45);transform:translateY(160%);opacity:0;transition:transform .55s var(--spring),opacity .3s;pointer-events:none}
-.toast.on{transform:none;opacity:1}
-section{padding:84px 0 0;position:relative}
-.beam{height:1px;width:min(1120px,100% - 32px);margin:80px auto -10px;background:linear-gradient(90deg,transparent,var(--a),transparent);box-shadow:0 0 18px var(--a);position:relative;transform:scaleX(.05);transition:transform 1.1s var(--spring)}
-.beam::after{content:'';position:absolute;top:-2px;left:0;width:60px;height:5px;border-radius:9px;background:var(--a);animation:run 3.5s linear infinite}
-@keyframes run{to{left:calc(100% - 60px)}}
-.beam.in{transform:none}
-h2{font-size:clamp(28px,4vw,46px);line-height:1.08}
-.sub{color:var(--muted);margin:10px 0 34px;max-width:60ch}
-.bento{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
-.bento .tilt{grid-column:span 12;padding:24px;min-width:0;overflow:hidden}
-.bento .s4{grid-column:span 4}.bento .s5{grid-column:span 5}.bento .s7{grid-column:span 7}.bento .s8{grid-column:span 8}
-h3{display:flex;gap:10px;align-items:center;font-size:20px;margin-bottom:8px}
-h3 i{color:var(--a);font-size:22px;filter:none}
-.tilt p{color:var(--muted);font-size:13.5px}
-.demo{margin-top:16px}
-.orbit{height:190px;position:relative;display:grid;place-items:center}
-.orbit>b{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:12px;text-align:center;line-height:1.2;border:1px solid var(--a);box-shadow:0 0 30px rgba(var(--rgb),.5)}
-.orbit span{position:absolute;font-size:11.5px;border:1px solid var(--line);background:#18181b;border-radius:99px;padding:3px 10px;white-space:nowrap;animation:orbit 16s linear infinite;animation-delay:calc(var(--n)*-4s)}
-@keyframes orbit{from{transform:rotate(0) translateX(clamp(90px,14vw,150px)) rotate(0) }to{transform:rotate(360deg) translateX(clamp(90px,14vw,150px)) rotate(-360deg)}}
-.vault{font-family:'JetBrains Mono',monospace;background:#0c0c11;border-radius:12px;padding:12px;font-size:12px;word-break:break-all;min-height:58px}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--a);animation:pulse 1.6s infinite}
-.tree{list-style:none;font:12px/1.9 'JetBrains Mono',monospace;background:#0c0c11;border-radius:12px;padding:12px;position:relative;overflow:hidden}
-.tree::after{content:'';position:absolute;left:0;right:0;top:0;height:28px;background:linear-gradient(transparent,rgba(var(--rgb),.3),transparent);animation:scan 3s linear infinite}
-@keyframes scan{from{transform:translateY(-30px)}to{transform:translateY(150px)}}
-.arena{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
-.answer{position:relative;border:1px solid var(--line);border-radius:14px;padding:16px;transition:transform .4s var(--spring),box-shadow .3s,border-color .3s}
-.answer.won{border-color:var(--a);box-shadow:0 0 40px rgba(var(--rgb),.45);transform:translateY(-6px)}
-.answer>i{position:absolute;right:14px;top:-16px;font-size:30px;color:#fbbf24;filter:drop-shadow(0 0 10px #fbbf24);transform:scale(0) rotate(-60deg);transition:transform .5s var(--spring)}
-.answer.won>i{transform:scale(1) rotate(8deg)}
-.score{font:600 26px 'JetBrains Mono',monospace;color:var(--a)}
-.bump{animation:bump .5s var(--spring)}
-@keyframes bump{40%{transform:scale(1.5)}}
-.canvas{display:grid;grid-template-columns:1fr 1.4fr;gap:14px}
-textarea{width:100%;min-height:200px;resize:vertical;background:#0c0c11;color:#d4d4d8;border:1px solid var(--line);border-radius:12px;padding:12px;font:12.5px/1.6 'JetBrains Mono',monospace}
-.stage{background:#0c0c11;border:1px solid var(--line);border-radius:12px;display:flex;justify-content:center}
-iframe{width:100%;min-height:200px;border:0;transition:width .6s var(--spring),border-radius .4s}
-.stage.phone iframe{width:210px;border:6px solid #27272a;border-radius:24px}
-.files span{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 11px;font-size:12px;margin:0 6px 8px 0;animation:bob 3s ease-in-out infinite alternate;animation-delay:calc(var(--n)*-.7s)}
-@keyframes bob{to{transform:translateY(-7px)}}
-#wave{width:100%;height:64px;display:block}
-.keys{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.key{font:600 12px 'JetBrains Mono',monospace;background:#18181b;border:1px solid var(--line);border-bottom-width:4px;border-radius:8px;padding:8px 12px;transition:transform .12s,border-bottom-width .12s,box-shadow .2s}
-.key.down{transform:translateY(3px);border-bottom-width:1px;box-shadow:0 0 18px var(--a);border-color:var(--a)}
-.progress{height:8px;border-radius:9px;background:#27272a;overflow:hidden;margin:14px 0 6px}
-.progress i{display:block;height:100%;background:var(--a);transform-origin:left;transform:scaleX(0)}
-.shot{display:block;width:100%;height:auto;border-radius:18px}
-figcaption{color:var(--muted);font-size:13px;margin-top:12px;text-align:center}
-.downloads{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.downloads .tilt{padding:30px 22px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
-.downloads .tilt>i{font-size:46px;color:var(--a);filter:none}
-.downloads code{color:var(--muted);word-break:break-all}
-.downloads .btn{margin-top:auto}
-.acc{margin-top:18px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
-.acc>button{width:100%;display:flex;justify-content:space-between;padding:16px 22px;font-weight:600}
-.acc>button i{transition:transform .4s var(--spring)}
-.acc>div{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s ease}
-.acc>div>div{overflow:hidden;padding:0 22px;color:var(--muted);font-size:13.5px}
-.acc p{margin-bottom:12px}
-.acc.open>div{grid-template-rows:1fr}
-.acc.open>button i{transform:rotate(180deg)}
-footer{margin-top:90px;border-top:1px solid var(--line);box-shadow:0 -10px 40px rgba(var(--rgb),.1);padding:30px 0;color:var(--muted);font-size:13px}
-footer .wrap{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
-footer button{margin-left:auto}
-.js .reveal{opacity:0;translate:0 40px;transition:opacity .6s ease,translate .8s var(--spring),transform .5s var(--spring),box-shadow .3s}
-.js .reveal.in{opacity:1;translate:0 0}
-.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
-.still{scroll-behavior:auto}.still .reveal{opacity:1!important;translate:0 0!important}.still .tilt{transform:none!important}.still .beam{transform:none}.still .orbit span{position:static;margin:2px}.still .orbit{display:flex;flex-wrap:wrap;justify-content:center;align-content:center}
-@media (max-width:900px){.links{display:none}.orbs{margin-left:auto}.screen.on,.canvas,.downloads{grid-template-columns:1fr}.pane+.pane{border-left:0;border-top:1px solid var(--line)}.bento .tilt{grid-column:span 12!important}}
-@media (max-width:640px){nav .badge,nav .btn span{display:none}nav{gap:10px}nav .orbs button{width:13px;height:13px}.arena{grid-template-columns:1fr}header{padding-top:50px}.lock{margin-left:0}}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 26px;border-radius:99px;border:1px solid rgba(255,255,255,.18);font:700 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;transition:translate .5s var(--spring),background .25s,border-color .25s}
+.btn i{font-size:17px;transition:transform .5s var(--spring)}
+.btn:hover{border-color:var(--text)}
+.btn:hover i{transform:translate(4px,-3px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.btn.primary:hover{background:var(--text);border-color:var(--text)}
+.fine{margin-top:18px;font-size:13px;color:var(--muted)}
+.badge{position:absolute;right:4vw;top:50%;width:178px;height:178px;margin-top:40px;display:grid;place-items:center;border-radius:50%}
+.badge svg{position:absolute;inset:0;width:100%;height:100%;animation:spin 16s linear infinite}
+.badge text{font:700 11.5px var(--mono);letter-spacing:.2em;fill:var(--text)}
+.badge i{font-size:30px;animation:nod 1.8s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes nod{50%{transform:translateY(7px)}}
+
+/* two rows of words running opposite ways */
+.marquee{border-block:1px solid var(--line);padding:18px 0;overflow:hidden;background:var(--bg)}
+.run{display:flex;width:max-content;animation:run 34s linear infinite}
+.run.back{animation-direction:reverse;animation-duration:42s}
+@keyframes run{to{transform:translateX(-50%)}}
+.row-text{display:flex;align-items:center;gap:34px;padding-right:34px;font-size:clamp(32px,5.6vw,74px);line-height:1.2;text-transform:uppercase;white-space:nowrap}
+.row-text i{font-size:.6em;color:var(--accent)}
+.back .row-text{color:var(--bg);-webkit-text-stroke:3px rgba(255,255,255,.7);paint-order:stroke fill}
+
+/* numbered sections */
+section{position:relative;padding:110px 0 20px}
+.head{display:flex;align-items:center;gap:16px;margin-bottom:34px;font:500 12px var(--mono);letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+.head::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--accent),var(--line) 22%);transform-origin:left;transition:transform 1.4s var(--spring)}
+.js .head::after{transform:scaleX(0)}
+.js .head.in::after{transform:scaleX(1)}
+.num{letter-spacing:.06em;color:var(--accent);border:1px solid var(--accent);border-radius:99px;padding:3px 13px}
+h2{font-size:clamp(29px,4.6vw,58px);line-height:1.14;letter-spacing:-.035em;margin-bottom:26px;max-width:19em;text-wrap:balance}
+.bio{font:700 clamp(18px,2.3vw,28px)/1.45 var(--sans);letter-spacing:-.02em;margin-bottom:46px;max-width:1000px}
+
+/* cards: the one under the pointer takes room from the others */
+.row{display:flex;gap:16px;margin-bottom:16px}
+.card{--x:50%;--y:50%;flex:1 1 0;min-width:0;min-height:360px;display:flex;flex-direction:column;padding:26px;background:var(--card);border:1px solid var(--line);border-radius:16px;position:relative;overflow:hidden;isolation:isolate;transition:flex-grow .8s var(--spring),opacity .5s ease,border-color .4s,scale .8s var(--spring),translate .8s var(--spring)}
+.card::before{content:'';position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .4s;background:radial-gradient(520px circle at var(--x) var(--y),rgba(91,134,255,.2),transparent 45%)}
+.card:hover,.card:focus-visible{border-color:rgba(91,134,255,.55)}
+.card:hover::before,.card:focus-visible::before{opacity:1}
+.kick{display:flex;justify-content:space-between;align-items:center;font:500 11px var(--mono);letter-spacing:.24em;text-transform:uppercase;color:var(--muted);margin-bottom:auto}
+.kick i{font-size:21px;color:var(--text);transition:transform .6s var(--spring),color .25s}
+.card:hover .kick i,.card:focus-visible .kick i{color:var(--accent);transform:translate(5px,-5px)}
+/* a fixed measure, so nothing wraps again while the card changes size */
+.card h3,.card p{max-width:270px}
+.card h3{font-size:23px;font-weight:800;line-height:1.25;letter-spacing:-.025em;margin:30px 0 12px;transform-origin:left bottom;transition:transform .8s var(--spring)}
+.card p{color:var(--muted);font-size:14px}
+.card .more{margin-top:16px;padding-top:12px;border-top:1px solid var(--accent);color:var(--text);font:500 10.5px/1.9 var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:0;translate:0 16px;transition:opacity .4s,translate .7s var(--spring)}
+.card:hover .more,.card:focus-visible .more{opacity:1;translate:0 0;transition-delay:.15s}
+@media (min-width:1000px){
+  .row .card:hover,.row .card:focus-visible{flex-grow:1.55}
+  .row:has(.card:hover) .card:not(:hover){opacity:.5}
+  .card:hover h3,.card:focus-visible h3{transform:scale(1.07)}
+}
+/* a letter being scrambled keeps its own width, so nothing on the page moves */
+.word{display:inline-block;white-space:nowrap}
+.ch{position:relative;display:inline-block}
+.ch[data-glitch]{color:transparent}
+.ch[data-glitch]::after{content:attr(data-glitch);position:absolute;inset:0;text-align:center;color:var(--accent)}
+
+/* the showcase stays on screen while scrolling builds it */
+.show{height:330vh;padding:0}
+.stick{position:sticky;top:0;height:100vh;height:100svh;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:44px;align-items:center}
+.pill{display:inline-block;font:700 10.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;border:1px solid var(--accent);color:var(--accent);border-radius:99px;padding:5px 14px}
+.big{font-size:clamp(36px,5.4vw,72px);line-height:1.04;letter-spacing:-.04em;color:var(--accent);margin:18px 0 14px;text-transform:uppercase}
+.sub{font:700 clamp(18px,2vw,26px) var(--display);letter-spacing:-.03em;margin-bottom:14px}
+.split p.text{color:var(--muted);max-width:430px}
+.count{display:flex;align-items:baseline;gap:12px;margin:26px 0 14px;font:900 clamp(34px,4vw,54px) var(--display);color:var(--accent);font-variant-numeric:tabular-nums}
+.count small{font:500 12px var(--mono);letter-spacing:.2em;color:var(--muted);text-transform:uppercase}
+.layers{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.layers li{font:500 10.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--line);border-radius:99px;padding:5px 12px;color:var(--muted);transition:color .3s,border-color .3s,background .3s}
+.layers li.on{color:var(--bg);background:var(--text);border-color:var(--text)}
+.hint{font:500 10.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.panel{position:relative;height:min(600px,74vh);border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 50% 60%,#141b30,#0c0e13 70%);cursor:pointer;overflow:hidden}
+#voxels{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+.shot{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card);box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 90px rgba(91,134,255,.08)}
+.shot img{display:block;width:100%;height:auto}
+.caption{margin-top:16px;font:500 11px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.stage{perspective:1400px;padding:0 0 90px}
+#tilt{transform-origin:50% 0;will-change:transform}
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.frame{position:relative;display:block;padding:0;text-align:left;font:inherit;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:pointer}
+.frame img{display:block;width:100%;height:auto;aspect-ratio:1.72;object-fit:cover;object-position:top;transition:scale 1s var(--spring)}
+.frame span{display:block;padding:16px 20px 20px;font-size:14px;border-top:1px solid var(--line)}
+.frame b{display:block;color:var(--text);font-size:19px;font-weight:800;letter-spacing:-.02em}
+.frame>i{position:absolute;right:14px;top:14px;padding:9px;border-radius:99px;background:rgba(9,10,13,.8);color:var(--text);font-size:16px;opacity:0;translate:0 8px;transition:opacity .3s,translate .5s var(--spring)}
+.frame:hover,.frame:focus-visible{border-color:rgba(91,134,255,.6);box-shadow:0 24px 70px rgba(91,134,255,.18)}
+.frame:hover img{scale:1.04}
+.frame:hover>i,.frame:focus-visible>i{opacity:1;translate:0 0}
+.js .frame.reveal{transition:opacity .8s var(--spring),scale .9s var(--spring),translate .9s var(--spring),border-color .4s,box-shadow .5s}
+dialog{margin:auto;padding:0;border:1px solid rgba(91,134,255,.5);border-radius:16px;background:var(--card);max-width:min(1600px,96vw);max-height:92vh;overflow:hidden}
+dialog[open]{animation:pop .5s var(--spring)}
+@keyframes pop{from{opacity:0;scale:.9}}
+dialog::backdrop{background:rgba(5,6,9,.85);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+dialog img{display:block;max-width:100%;max-height:92vh;width:auto;height:auto}
+dialog button{position:absolute;right:12px;top:12px;display:grid;place-items:center;width:38px;height:38px;border-radius:99px;border:1px solid var(--line);background:rgba(9,10,13,.85);color:var(--text);font-size:18px;cursor:pointer}
+@media (max-width:760px){.gallery{grid-template-columns:1fr}.stage{padding-bottom:50px}}
+#download .card{min-height:250px}
+details{border:1px solid var(--line);border-radius:16px;background:var(--card)}
+summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:22px 26px;cursor:pointer;font-weight:700;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary i{color:var(--accent);transition:transform .4s var(--spring)}
+details[open] summary i{transform:rotate(45deg)}
+details div{padding:0 26px 24px;color:var(--muted);display:grid;gap:10px}
+details b{color:var(--text)}
+footer{margin-top:90px;border-top:1px solid var(--line);padding:34px 0 130px;color:var(--muted);font-size:13px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:24px}
+footer a:hover{color:var(--accent)}
+footer span{margin-left:auto}
+
+/* the floating dock */
+.dock{position:fixed;left:50%;bottom:16px;translate:-50% 0;z-index:45;display:flex;align-items:flex-end;gap:6px;height:62px;padding:8px;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(22,22,22,.8);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.dock a{--s:1;position:relative;display:grid;place-items:center;width:calc(44px * var(--s));height:calc(44px * var(--s));border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);transition:width .25s var(--spring),height .25s var(--spring),background .2s,color .2s}
+.dock a i{font-size:calc(20px * var(--s))}
+.dock a:hover,.dock a:focus-visible{background:rgba(91,134,255,.18)}
+.dock a.here{color:var(--accent)}
+.dock a::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 12px);left:50%;translate:-50% 6px;white-space:nowrap;font:500 11px var(--mono);letter-spacing:.1em;padding:5px 11px;border-radius:99px;background:#1d1d1d;border:1px solid var(--line);color:var(--text);opacity:0;pointer-events:none;transition:opacity .2s,translate .35s var(--spring)}
+.dock a:hover::after,.dock a:focus-visible::after{opacity:1;translate:-50% 0}
+
+/* the reticle that follows the pointer and frames what it is over */
+.dot,.reticle{position:fixed;left:0;top:0;z-index:60;pointer-events:none;opacity:0;transition:opacity .25s}
+.dot{width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--text)}
+.reticle i{position:absolute;width:11px;height:11px;border:2px solid var(--text)}
+.reticle i:nth-child(1){left:0;top:0;border-width:2px 0 0 2px}
+.reticle i:nth-child(2){right:0;top:0;border-width:2px 2px 0 0}
+.reticle i:nth-child(3){left:0;bottom:0;border-width:0 0 2px 2px}
+.reticle i:nth-child(4){right:0;bottom:0;border-width:0 2px 2px 0}
+.reticle.locked i{border-color:var(--accent)}
+.pointing .dot,.pointing .reticle{opacity:1}
+
+.js .reveal{opacity:0;scale:.94;translate:0 50px}
+.js .reveal.in{opacity:1;scale:1;translate:0 0}
+.js .card.reveal{transition:flex-grow .8s var(--spring),opacity .6s ease,border-color .4s,scale .9s var(--spring),translate .9s var(--spring)}
+.js .shot.reveal{transition:opacity .9s var(--spring),scale 1.1s var(--spring),translate 1.1s var(--spring)}
+
+@media (max-width:999px){
+  .row{flex-direction:column}
+  .card{flex:none;min-height:300px}
+  .card h3,.card p{max-width:none}
+  .card .more{opacity:1;translate:0 0}
+  .badge{display:none}
+  .split{grid-template-columns:1fr;gap:16px}
+  .show{height:300vh}
+  .panel{height:34vh;order:-1}
+  .split p.text,.split .sub,.layers{display:none}
+  .big{margin:12px 0 4px}
+  .count{margin:10px 0 6px}
+}
+@media (max-width:620px){
+  .brand>span:not(.logo){display:none}
+  .dock{gap:3px;padding:6px;height:52px}
+  .dock a{width:38px;height:38px}
+  .dock a i{font-size:18px}
+  footer span{margin-left:0}
+}
+@media (max-width:370px){.dock{gap:2px}.dock a{width:33px;height:33px}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+  .js .reveal{opacity:1;scale:1;translate:0 0}
+  .js .head::after{transform:none}
+  .show{height:auto;padding-top:90px}
+  .stick{position:static;height:auto}
+  .marquee .run{width:auto;flex-wrap:wrap}
+  .marquee .row-text{flex-wrap:wrap}
+  .marquee .row-text[aria-hidden]{display:none}
+  .dot,.reticle{display:none}
+}
 </style>
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-<canvas id="sky" aria-hidden="true"></canvas>
+<div class="progress" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="glow a" aria-hidden="true"></div>
+<div class="glow b" aria-hidden="true"></div>
+<div class="dot" aria-hidden="true"></div>
+<div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
-<nav>
-  <a class="logo" href="#top"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3.5" transform="rotate(45 12 12)"/><path d="M9 12h6M12 9v6"/></svg>OmniChat</a>
-  <span class="badge">MIT Open Source</span>
-  <div class="links"><a href="#modes">Modes</a><a href="#features">Features</a><a href="#arena">Arena &amp; Canvas</a><a href="#downloads">Downloads</a></div>
-  <div class="orbs" role="group" aria-label="Theme">
-    <button style="--c:#3b82f6" data-theme="#3b82f6" aria-label="Electric Cobalt" title="Electric Cobalt" aria-pressed="true"></button>
-    <button style="--c:#10b981" data-theme="#10b981" aria-label="Emerald Mint" title="Emerald Mint" aria-pressed="false"></button>
-    <button style="--c:#f59e0b" data-theme="#f59e0b" aria-label="Amber Gold" title="Amber Gold" aria-pressed="false"></button>
-    <button style="--c:#ef4444" data-theme="#ef4444" aria-label="Crimson" title="Crimson" aria-pressed="false"></button>
-    <button style="--c:#e4e4e7" data-theme="#e4e4e7" aria-label="Monochrome Silver" title="Monochrome Silver" aria-pressed="false"></button>
-  </div>
-  <a class="btn magnet" href="https://github.com/robloxguyscripts-jpg/OmniChat" aria-label="GitHub"><i class="ph ph-github-logo"></i><span>GitHub</span></a>
-</nav>
-
-<header id="top">
+<main>
+<header class="hero" id="top">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="brand wrap"><span class="logo"><img src="logo.png" width="34" height="34" alt="">OmniChat</span><span>MIT open source · Windows · macOS · Linux</span></div>
   <div class="wrap">
-    <h1 id="title" aria-label="Zero-Setup AI Chat &amp; Local Coding. No API Key Required.">Zero-Setup AI Chat &amp; Local Coding. No API Key Required.</h1>
-    <p class="lead">Chat with Claude, Gemini, and GPT for free, or run local models and edit project folders right from your desktop.</p>
+    <h1><span class="line"><span>Zero-setup AI chat &amp; code.</span></span><span class="line"><span>No API key <em class="hl" style="font-style:normal">required.</em></span></span></h1>
+    <div class="make">Talk to <span class="swap"><span class="on">Claude</span><span>Gemini</span><span>GPT</span><span>Ollama</span><span>Claude Code</span></span></div>
+    <p class="lead">Chat with Claude, Gemini and GPT on Puter.js credits, link your paid Claude account to use Claude Code, or run local models. Edit project folders right from your desktop.</p>
     <div class="cta">
-      <a class="btn primary magnet" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest"><i class="ph-duotone ph-download-simple"></i>Download Latest Release</a>
-      <a class="btn magnet" href="https://github.com/robloxguyscripts-jpg/OmniChat"><i class="ph-duotone ph-code"></i>View Source</a>
+      <a class="btn primary" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest">Download 3.0.0<i class="ph ph-arrow-up-right"></i></a>
+      <a class="btn" href="https://github.com/robloxguyscripts-jpg/OmniChat">View source<i class="ph ph-arrow-right"></i></a>
     </div>
-    <p class="fine">Free Puter models need a Puter account. Puter sets the free allowance.</p>
-
-    <div class="app tilt" id="modes" data-tilt="3">
-      <div class="bar">
-        <span class="logo"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3.5" transform="rotate(45 12 12)"/><path d="M9 12h6M12 9v6"/></svg><span id="brand">OmniChat</span></span>
-        <span class="seg" role="group" aria-label="Mode">
-          <button data-mode="chat" aria-pressed="true"><i class="ph ph-robot"></i> Chat</button>
-          <button data-mode="code" aria-pressed="false"><i class="ph ph-code"></i> Code</button>
-        </span>
-        <span data-only="chat"><select id="model" aria-label="Model"><option data-cost="uses free credit fast">Claude Sonnet 5.6 · Puter</option><option data-cost="light on free credit">Gemini 3.8 Flash · Puter</option><option data-cost="uses free credit fast">GPT-5.5 · Puter</option><option data-cost="light on free credit">Gemma 4 · Puter</option><option data-cost="billed by your provider">Your own key · BYOK</option></select></span>
-        <span class="cost" data-only="chat" id="cost">uses free credit fast</span>
-        <button class="pill lock" data-only="chat" id="canvasToggle" aria-pressed="true"><i class="ph ph-frame-corners"></i> Live Canvas</button>
-        <span class="tag" data-only="code" hidden><span class="dot"></span>qwen2.5:7b • Local</span>
-      </div>
-      <div class="screen on" data-screen="chat">
-        <div class="pane">
-          <div class="me">Make me a live loading ring.</div>
-          <div class="reply" id="chatReply"></div>
-          <div class="compose">Message OmniChat<i class="ph-duotone ph-arrow-circle-up"></i></div>
-        </div>
-        <div class="pane side">
-          <div class="row muted"><i class="ph ph-frame-corners"></i>Live Canvas</div>
-          <div class="widget"><div class="ring"><span id="percent">0%</span></div></div>
-        </div>
-      </div>
-      <div class="screen" data-screen="code">
-        <div class="pane">
-          <div class="row" id="quick">
-            <button class="pill" data-ask="Build an HTML demo"><i class="ph ph-code"></i> Build an HTML demo</button>
-            <button class="pill" data-ask="Debug an error"><i class="ph ph-bug"></i> Debug an error</button>
-            <button class="pill" data-ask="Make a small game"><i class="ph ph-game-controller"></i> Make a small game</button>
-          </div>
-          <div class="reply" id="codeReply"></div>
-          <div class="row"><button class="pill" data-persona aria-pressed="true">Senior Coder</button><button class="pill" data-persona aria-pressed="false">Concise</button><button class="pill" data-persona aria-pressed="false">Creative</button></div>
-          <div class="seg perms" role="group" aria-label="Tool permissions"><button data-perm="off" aria-pressed="false">Off</button><button data-perm="read" aria-pressed="false">Read only</button><button data-perm="review" aria-pressed="true">Ask first</button><button data-perm="auto" aria-pressed="false">Auto</button><button data-perm="full" aria-pressed="false">Full access</button></div>
-          <div class="perm-note" id="permNote" role="status"><i class="ph-duotone ph-lock-key"></i><span>Reads and searches by itself. Asks before it changes a file or runs a command.</span></div>
-          <div class="compose">Message OmniChat<i class="ph-duotone ph-arrow-circle-up"></i></div>
-        </div>
-        <div class="pane">
-          <div class="row muted"><i class="ph ph-files"></i>Workspace / snake.py</div>
-          <pre>snake = [(5, 5)]
-
-def step(snake, direction):
-    x, y = snake[0]
-    dx, dy = direction
-    head = (x + dx, y + dy)
-    return [head] + snake[:-1]</pre>
-          <button class="pill" id="ide" style="align-self:flex-start"><i class="ph ph-arrow-square-out"></i> Open in IDE · snake.py</button>
-        </div>
-      </div>
-      <div class="toast" id="toast" role="status"></div>
-    </div>
+    <p class="fine">Puter.js gives limited free credits, then paid Puter credits. Claude Code needs a paid Claude account.</p>
   </div>
+  <a class="badge" href="#about" aria-label="Scroll to About">
+    <svg viewBox="0 0 178 178" aria-hidden="true"><path id="ring" d="M89 89m-72 0a72 72 0 1 1 144 0a72 72 0 1 1-144 0" fill="none"/><text><textPath href="#ring" textLength="448">CHAT • CODE • CLAUDE CODE • OPEN SOURCE •</textPath></text></svg>
+    <i class="ph ph-arrow-down"></i>
+  </a>
 </header>
 
-<div class="beam"></div>
-<section id="features">
+<div class="stage"><div class="wrap"><div class="shot" id="tilt"><img src="shots/chat.webp" width="1720" height="1000" alt="OmniChat answering a question with a block of code"></div></div></div>
+
+<div class="marquee" aria-label="Chat, Code, Claude Code, Ollama, MCP, no API key, three systems, six editors, local models">
+  <div class="run" aria-hidden="true"><div class="row-text">Chat<i class="ph-fill ph-star-four"></i>Code<i class="ph-fill ph-star-four"></i>Claude Code<i class="ph-fill ph-star-four"></i>Ollama<i class="ph-fill ph-star-four"></i>MCP<i class="ph-fill ph-star-four"></i></div></div>
+  <div class="run back" aria-hidden="true"><div class="row-text">No API key<i class="ph ph-star-four"></i>Three systems<i class="ph ph-star-four"></i>Six editors<i class="ph ph-star-four"></i>Local models<i class="ph ph-star-four"></i></div></div>
+</div>
+
+<section id="about">
   <div class="wrap">
-    <h2 class="reveal">What it does</h2>
-    <p class="sub reveal">Small demos you can press. None of them call a model; the real thing runs on your desktop.</p>
-    <div class="bento">
-      <div class="tilt reveal s5"><h3><i class="ph-duotone ph-gift"></i>Zero-key cloud models</h3><p>Sign in with Puter and run frontier models on its free allowance. No API keys or billing to set up.</p>
-        <div class="demo orbit"><b>Zero<br>key</b><span style="--n:0">Claude Sonnet</span><span style="--n:1">Gemini Flash</span><span style="--n:2">GPT-5.5</span><span style="--n:3">Gemma 4</span></div></div>
-
-      <div class="tilt reveal s7"><h3><i class="ph-duotone ph-key"></i>Your keys and local Ollama</h3><p>Gemini, Claude, OpenAI, OpenRouter, Groq, custom endpoints and Ollama. Keys are encrypted by the operating system through Electron's safeStorage (plain text on Linux without a keyring).</p>
-        <div class="demo vault" id="vaultText">sk-demo-1234567890abcdef</div>
-        <div class="demo row"><button class="pill" id="vault" aria-pressed="false"><i class="ph ph-lock-key"></i> Encrypt demo key</button><span class="tag"><span class="dot"></span>localhost:11434</span></div></div>
-
-      <div class="tilt reveal s8"><h3><i class="ph-duotone ph-code"></i>OmniCode, MCP and IDE handoff</h3><p>Connect MCP servers, chat with a whole project folder, set one of five permission levels, and jump to VS Code, Cursor, IntelliJ IDEA and more.</p>
-        <div class="demo canvas">
-          <ul class="tree"><li><i class="ph ph-folder-open"></i> workspace/</li><li>&nbsp;&nbsp;<i class="ph ph-file-py"></i> snake.py</li><li>&nbsp;&nbsp;<i class="ph ph-file-html"></i> index.html</li><li>&nbsp;&nbsp;<i class="ph ph-file-code"></i> main.cpp</li></ul>
-          <div class="vault"><i class="ph-duotone ph-shield-check" style="color:var(--a)"></i> Tools: Ask first<br><span id="shield">The model wants to change snake.py</span><div class="row demo"><button class="pill" data-answer="Applied. You can undo it."><i class="ph ph-check"></i> Apply</button><button class="pill" data-answer="Declined. Nothing changed."><i class="ph ph-x"></i> Decline</button><button class="pill" data-answer="Opening your editor… (demo)"><i class="ph ph-arrow-square-out"></i> Open in IDE</button></div></div>
-        </div></div>
-
-      <div class="tilt reveal s4"><h3><i class="ph-duotone ph-microphone"></i>Attachments and voice</h3><p>Drag and drop or press Ctrl+V, up to 6 attachments. Voice typing goes through Puter.</p>
-        <div class="demo files"><span style="--n:0"><i class="ph ph-image"></i>Images</span><span style="--n:1"><i class="ph ph-file-pdf"></i>PDF</span><span style="--n:2"><i class="ph ph-file-doc"></i>.docx</span><span style="--n:3"><i class="ph ph-folder"></i>Folders</span></div>
-        <canvas id="wave" aria-hidden="true"></canvas>
-        <button class="pill demo" id="voice" aria-pressed="false"><i class="ph ph-microphone"></i> Try voice typing</button></div>
-
-      <div class="tilt reveal" id="arena"><h3><i class="ph-duotone ph-columns"></i>Side-by-side Arena</h3><p>Two models answer. You pick. Sample answers.</p>
-        <div class="arena">
-          <div class="answer"><i class="ph-duotone ph-crown"></i><b>Model A</b> <span class="score">0</span><p>Recursion is a function calling itself on a smaller problem until a base case.</p><button class="pill demo" data-vote>Vote Better</button></div>
-          <div class="answer"><i class="ph-duotone ph-crown"></i><b>Model B</b> <span class="score">0</span><p>Open a box, find a smaller box, keep going until one holds the gift.</p><button class="pill demo" data-vote>Vote Better</button></div>
-        </div></div>
-
-      <div class="tilt reveal s8" data-tilt="2"><h3><i class="ph-duotone ph-frame-corners"></i>Split-screen Live Canvas</h3><p>HTML, CSS, JavaScript, SVG and Markdown preview beside the chat. Edit the code.</p>
-        <div class="demo row"><span class="seg"><button data-view="desktop" aria-pressed="true"><i class="ph ph-desktop"></i> Desktop</button><button data-view="phone" aria-pressed="false"><i class="ph ph-device-mobile"></i> Mobile</button></span></div>
-        <div class="demo canvas"><textarea id="src" spellcheck="false" aria-label="Canvas code"></textarea><div class="stage" id="stage"><iframe id="preview" sandbox="allow-scripts" title="Canvas preview"></iframe></div></div></div>
-
-      <div class="tilt reveal s4"><h3><i class="ph-duotone ph-lightning"></i>Hotkeys, branching, updates</h3><p><b>Alt+Space</b> summons the app on Windows, with Ctrl+Shift+Space as the backup. Ctrl+K opens commands. Branch a chat from any message, or export it to Markdown.</p>
-        <div class="demo keys"><button class="key" data-key="Control">Ctrl</button><button class="key" data-key="Shift">Shift</button><button class="key" data-key=" ">Space</button><span class="muted">or</span><button class="key" data-key="Control">Ctrl</button><button class="key" data-key="k">K</button></div>
-        <div class="progress"><i id="bar"></i></div>
-        <div class="row"><button class="pill" id="update"><i class="ph ph-arrows-clockwise"></i> Play update</button><span class="muted" id="updateText" role="status">SHA-256 checked before install.</span></div></div>
+    <div class="head"><span class="num">01</span>About</div>
+    <h2>One app to chat and code.</h2>
+    <p class="bio">An open-source desktop app: Puter.js limited free or paid credits, your paid Claude account through Claude Code, your own API keys, or local models.</p>
+    <div class="row">
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#models"><div class="kick">Cloud<i class="ph ph-arrow-up-right"></i></div><h3>Cloud models, no API key</h3><p>Sign in with Puter and run Claude, Gemini, GPT and Gemma on Puter.js limited free credits, or pay Puter for more.</p><p class="more">Claude Sonnet 5.6 · Haiku 5.5 · Gemini 3.8 Flash · GPT-5.5 · Gemma 4</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#models"><div class="kick">Local<i class="ph ph-arrow-up-right"></i></div><h3>Your keys and local Ollama</h3><p>Gemini, Claude, OpenAI, OpenRouter, Groq, custom endpoints and Ollama. Keys are encrypted by your system (plain text on Linux without a keyring).</p><p class="more">Set up downloads Ollama for you</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#code-mode-and-editors"><div class="kick">Code<i class="ph ph-arrow-up-right"></i></div><h3>OmniCode and editor handoff</h3><p>Work on a whole project folder, then open it in VS Code, Cursor, Windsurf, VSCodium, Zed or IntelliJ IDEA.</p><p class="more">Apply or Decline each new file</p></a>
     </div>
   </div>
 </section>
 
-<section>
-  <figure class="wrap">
-    <div class="tilt reveal" data-tilt="3"><img class="shot" src="screenshot.png" width="1240" height="820" loading="lazy" alt="OmniChat with its model menu open"></div>
-    <figcaption>The real app, from an earlier version.</figcaption>
-  </figure>
+<section id="new">
+  <div class="wrap">
+    <div class="head"><span class="num">02</span>New in 3.0</div>
+    <h2>Claude Code, inside the app.</h2>
+    <div class="row">
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#claude-code"><div class="kick">Claude Code<i class="ph ph-arrow-up-right"></i></div><h3>Your own install, one click away</h3><p>Its commands and plugins, live thinking and steps, side chats and your plan's usage. Link your paid Claude account; use counts against it.</p><p class="more">/btw asks on the side</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#tools-mcp"><div class="kick">MCP<i class="ph ph-arrow-up-right"></i></div><h3>One button, three setups</h3><p>Permissions and MCP servers are separate for Chat, Code and Claude Code.</p><p class="more">Ask first · Auto · Full access · Read only · Off</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#claude-code"><div class="kick">Files<i class="ph ph-arrow-up-right"></i></div><h3>Every file a reply makes</h3><p>Edit, rename and save text, view pictures, sound and video, and show any file in its folder.</p><p class="more">3D models and PDFs open in their own program</p></a>
+    </div>
+    <div class="row">
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#claude-code"><div class="kick">Workspace<i class="ph ph-arrow-up-right"></i></div><h3>VS Code for Claude chats</h3><p>Open a chat's folder and its tabs in your editor, or link one so new files open there.</p><p class="more">VS Code · Cursor · Windsurf · VSCodium · Zed · IntelliJ IDEA</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#claude-code"><div class="kick">Layout<i class="ph ph-arrow-up-right"></i></div><h3>Drag it to your size</h3><p>Resize the chat list and the tabbed side pane. The chat takes whatever room is left.</p><p class="more">Double-click the edge to reset it</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#desktop-app"><div class="kick">Updates<i class="ph ph-arrow-up-right"></i></div><h3>Old copies cleared out</h3><p>After an update, older OmniChat programs and installers are deleted to free space. This cannot be undone.</p><p class="more">Shortcuts and newer copies are left alone</p></a>
+    </div>
+  </div>
 </section>
 
-<div class="beam"></div>
-<section id="downloads">
-  <div class="wrap">
-    <h2 class="reveal">Download</h2>
-    <p class="sub reveal">Free and open source. v2.0.7.</p>
-    <div class="downloads">
-      <div class="tilt reveal" data-tilt="10"><i class="ph-duotone ph-windows-logo"></i><h3>Windows 10/11</h3><code>OmniChat.exe</code><p>Portable.</p><a class="btn primary magnet" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest">Get for Windows</a></div>
-      <div class="tilt reveal" data-tilt="10"><i class="ph-duotone ph-apple-logo"></i><h3>macOS Apple Silicon</h3><code>OmniChat-mac-arm64.dmg</code><p>Intel Macs are not supported.</p><a class="btn primary magnet" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest">Get for macOS</a></div>
-      <div class="tilt reveal" data-tilt="10"><i class="ph-duotone ph-linux-logo"></i><h3>Linux</h3><code>.AppImage / .deb</code><p>x86_64.</p><a class="btn primary magnet" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest">Get for Linux</a></div>
+<section class="show" id="stack">
+  <div class="stick">
+    <div class="wrap split">
+      <div>
+        <span class="pill">Flagship · Models</span>
+        <h2 class="big">Every model</h2>
+        <div class="sub">Four ways to get an answer.</div>
+        <p class="text">Use Puter.js limited free or paid credits, add your own keys, run local models, or link your paid Claude account to use Claude Code.</p>
+        <div class="count"><span id="count">0</span><small>of 4 stacked</small></div>
+        <ul class="layers"><li>Puter.js credits</li><li>Your keys</li><li>Local models</li><li>Claude Code</li></ul>
+        <p class="hint">Scroll to stack the layers · Click to blow it up</p>
+      </div>
+      <div class="panel" id="panel"><canvas id="voxels" role="img" aria-label="Four layers of blocks stacking up, one for each way to get an answer"></canvas></div>
     </div>
-    <div class="acc reveal">
-      <button aria-expanded="false">First launch blocked? The builds are unsigned<i class="ph ph-caret-down"></i></button>
-      <div><div>
-        <p>Check the file against <code>SHA256SUMS.txt</code> in the release first.</p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="head"><span class="num">03</span>Features</div>
+    <h2>Everything else it does.</h2>
+    <div class="row">
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#tools-mcp"><div class="kick">Tools<i class="ph ph-arrow-up-right"></i></div><h3>Asks before it changes things</h3><p>Ask first, Auto, Full access, Read only or Off. File changes show as a diff, and Undo puts them back.</p><p class="more">A risk badge on each command</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#arena"><div class="kick">Arena<i class="ph ph-arrow-up-right"></i></div><h3>Two answers, you pick</h3><p>Compare two models on one prompt, vote, and build your own ranking.</p><p class="more">Side by side · Vote · Ranking</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#live-canvas"><div class="kick">Canvas<i class="ph ph-arrow-up-right"></i></div><h3>Run it beside the chat</h3><p>Preview HTML, CSS, JavaScript, SVG and Markdown. Run Python, C, C++ and Java inside the app.</p><p class="more">Desktop and mobile views</p></a>
+    </div>
+    <div class="row">
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#files-folders-and-voice"><div class="kick">Input<i class="ph ph-arrow-up-right"></i></div><h3>Attachments and voice</h3><p>Images, PDF, Word, code and folders. Drag and drop or Ctrl+V, up to 6 files. Voice typing uses Puter.js credits.</p><p class="more">PNG · JPG · WebP · PDF · .docx</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#desktop-app"><div class="kick">Desktop<i class="ph ph-arrow-up-right"></i></div><h3>Hotkeys and one-click updates</h3><p>Alt+Space opens it on Windows, Ctrl+K runs commands, and updates are checked by SHA-256.</p><p class="more">Tray · Pin on top</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat#chats"><div class="kick">Chats<i class="ph ph-arrow-up-right"></i></div><h3>Branch, search and export</h3><p>Branch a chat from any message, search inside messages, pin chats and export them to Markdown.</p><p class="more">Project folders · Scheduled prompts</p></a>
+    </div>
+  </div>
+</section>
+
+<section id="app">
+  <div class="wrap">
+    <div class="head"><span class="num">04</span>The app</div>
+    <h2>What are we building today?</h2>
+    <div class="gallery">
+      <button class="frame reveal" type="button" data-full="shots/chat.webp"><img src="shots/chat.webp" width="1720" height="1000" loading="lazy" alt="Code mode: Replies with code you can copy or open in the Canvas."><span><b>Code mode</b>Replies with code you can copy or open in the Canvas.</span><i class="ph ph-arrows-out"></i></button>
+      <button class="frame reveal" type="button" data-full="shots/canvas.webp"><img src="shots/canvas.webp" width="1720" height="1000" loading="lazy" alt="Live Canvas: Run a page beside the chat, then apply it to your workspace."><span><b>Live Canvas</b>Run a page beside the chat, then apply it to your workspace.</span><i class="ph ph-arrows-out"></i></button>
+      <button class="frame reveal" type="button" data-full="shots/arena.webp"><img src="shots/arena.webp" width="1720" height="1000" loading="lazy" alt="Arena: One prompt, two models. Pick the better answer."><span><b>Arena</b>One prompt, two models. Pick the better answer.</span><i class="ph ph-arrows-out"></i></button>
+      <button class="frame reveal" type="button" data-full="shots/claude.webp"><img src="shots/claude.webp" width="1720" height="1000" loading="lazy" alt="Claude Code: Your own install: diffs, to-dos and files beside the chat."><span><b>Claude Code</b>Your own install: diffs, to-dos and files beside the chat.</span><i class="ph ph-arrows-out"></i></button>
+      <button class="frame reveal" type="button" data-full="shots/mcp.webp"><img src="shots/mcp.webp" width="1720" height="1000" loading="lazy" alt="MCP and permissions: Separate for Chat, Code and Claude Code."><span><b>MCP and permissions</b>Separate for Chat, Code and Claude Code.</span><i class="ph ph-arrows-out"></i></button>
+      <button class="frame reveal" type="button" data-full="shots/home.webp"><img src="shots/home.webp" width="2000" height="1269" loading="lazy" alt="A blank page: Six ways to start."><span><b>A blank page</b>Six ways to start.</span><i class="ph ph-arrows-out"></i></button>
+    </div>
+    <p class="caption">OmniChat 3.0, shown with sample chats · Click to enlarge</p>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <div class="head"><span class="num">05</span>Download</div>
+    <h2>Get version 3.0.0.</h2>
+    <div class="row">
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest/download/OmniChat.exe"><div class="kick">Windows<i class="ph ph-arrow-up-right"></i></div><h3>Windows 10 and 11</h3><p><code>OmniChat.exe</code><br>Portable. No install.</p><p class="more">SmartScreen: More info, Run anyway</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest/download/OmniChat-mac-arm64.dmg"><div class="kick">macOS<i class="ph ph-arrow-up-right"></i></div><h3>Apple silicon</h3><p><code>OmniChat-mac-arm64.dmg</code><br>Intel Macs are not supported.</p><p class="more">Privacy &amp; Security, Open Anyway</p></a>
+      <a class="card reveal" href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest/download/OmniChat-linux-x86_64.AppImage"><div class="kick">Linux<i class="ph ph-arrow-up-right"></i></div><h3>AppImage for any distro</h3><p><code>x86_64</code><br>Debian and Ubuntu packages are on the releases page.</p><p class="more">chmod +x, then run it</p></a>
+    </div>
+    <details>
+      <summary>First launch blocked? The builds are unsigned<i class="ph ph-plus"></i></summary>
+      <div>
+        <p>Check the file against <code>SHA256SUMS.txt</code> in the <a href="https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest"><b>release</b></a> first.</p>
         <p><b>Windows:</b> More info, then Run anyway.</p>
         <p><b>macOS:</b> System Settings, Privacy &amp; Security, Open Anyway. Or run <code>xattr -cr /Applications/OmniChat.app</code>.</p>
         <p><b>Linux:</b> <code>chmod +x OmniChat-linux-x86_64.AppImage</code></p>
-      </div></div>
-    </div>
+      </div>
+    </details>
   </div>
 </section>
+<dialog id="zoom"><img alt=""><button type="button" aria-label="Close"><i class="ph ph-x"></i></button></dialog>
+</main>
 
 <footer>
   <div class="wrap">
@@ -334,335 +368,371 @@ def step(snake, direction):
     <a href="https://github.com/robloxguyscripts-jpg/OmniChat/issues">Issues</a>
     <a href="https://github.com/robloxguyscripts-jpg/OmniChat/blob/main/LICENSE">MIT License</a>
     <span>Not affiliated with Puter or any model provider.</span>
-    <button class="pill" id="motion" aria-pressed="false">Reduced motion: off</button>
   </div>
 </footer>
 
+<nav class="dock" aria-label="Sections">
+  <a href="#top" data-tip="Home" aria-label="Home"><i class="ph ph-house"></i></a>
+  <a href="#about" data-tip="About" aria-label="About"><i class="ph ph-info"></i></a>
+  <a href="#new" data-tip="New in 3.0" aria-label="New in 3.0"><i class="ph ph-sparkle"></i></a>
+  <a href="#stack" data-tip="Every model" aria-label="Every model"><i class="ph ph-stack"></i></a>
+  <a href="#features" data-tip="Features" aria-label="Features"><i class="ph ph-squares-four"></i></a>
+  <a href="#app" data-tip="The app" aria-label="The app"><i class="ph ph-images"></i></a>
+  <a href="#download" data-tip="Download" aria-label="Download"><i class="ph ph-download-simple"></i></a>
+  <a href="https://github.com/robloxguyscripts-jpg/OmniChat" data-tip="GitHub" aria-label="GitHub"><i class="ph ph-github-logo"></i></a>
+</nav>
+
 <script>
 (() => {
-  const $ = (s) => document.querySelector(s);
-  const all = (s, from = document) => [...from.querySelectorAll(s)];
-  const root = document.documentElement;
-  const load = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-  const press = (list, on) => list.forEach((b) => b.setAttribute('aria-pressed', String(b === on)));
-  let still = load('still') === '1' || (load('still') === null && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  let rgb = '59,130,246';
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+  const $ = (selector) => document.querySelector(selector);
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+  const pointer = { x: -999, y: -999, over: null, mouse: false };
 
-  /* particles: one canvas, paused when hidden or in reduced motion */
-  const sky = $('#sky'), ink = sky.getContext('2d');
-  const mouse = { x: -999, y: -999, speed: 0 };
-  let dots = [], sparks = [], W = 0, H = 0, frame = 0;
-  function size() {
-    const scale = Math.min(devicePixelRatio || 1, 1.5);
-    W = innerWidth; H = innerHeight;
-    sky.width = W * scale; sky.height = H * scale;
-    ink.setTransform(scale, 0, 0, scale, 0, 0);
-    const n = Math.min(90, Math.round(W * H / 16000));
-    dots = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .4, vy: (Math.random() - .5) * .4 }));
-  }
-  function burst(x, y, n = 26) {
-    if (still) return;
-    for (let i = 0; i < n; i += 1) {
-      const a = Math.random() * 6.283, s = 1 + Math.random() * 4;
-      sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1 });
+  // The marquee rows are doubled twice, so half of each can scroll away unseen.
+  all('.run').forEach((run) => {
+    const words = run.firstElementChild;
+    for (let i = 0; i < 3; i += 1) {
+      const copy = words.cloneNode(true);
+      copy.setAttribute('aria-hidden', 'true');
+      run.append(copy);
     }
+  });
+
+  /* ---- the word in the red bar ---- */
+  const words = all('.swap span');
+  let word = 0;
+  setInterval(() => {
+    if (still.matches || document.hidden) return;
+    words.forEach((item) => item.classList.remove('out'));
+    words[word].classList.replace('on', 'out');
+    word = (word + 1) % words.length;
+    words[word].classList.add('on');
+  }, 2200);
+
+  /* ---- scrambling titles ---- */
+  const SYMBOLS = '$#%&@<>/\\{}*+=?';
+  all('.card h3').forEach((title) => {
+    title.setAttribute('aria-label', title.textContent);
+    const parts = title.textContent.split(/(\s+)/).filter(Boolean).map((part) => {
+      if (/^\s+$/.test(part)) return document.createTextNode(' ');
+      const whole = document.createElement('span');
+      whole.className = 'word';
+      whole.setAttribute('aria-hidden', 'true');
+      for (const letter of part) {
+        const box = document.createElement('span');
+        box.className = 'ch';
+        box.textContent = letter;
+        whole.append(box);
+      }
+      return whole;
+    });
+    title.replaceChildren(...parts);
+  });
+  const running = new WeakMap();
+  function scramble(title) {
+    if (still.matches) return;
+    cancelAnimationFrame(running.get(title));
+    const letters = [...title.querySelectorAll('.ch')];
+    const began = performance.now();
+    const step = (now) => {
+      const done = Math.floor((now - began) / 420 * letters.length);
+      letters.forEach((box, i) => {
+        if (i < done) delete box.dataset.glitch;
+        else box.dataset.glitch = SYMBOLS[Math.random() * SYMBOLS.length | 0];
+      });
+      if (done < letters.length) running.set(title, requestAnimationFrame(step));
+    };
+    running.set(title, requestAnimationFrame(step));
   }
-  function paint() {
-    ink.clearRect(0, 0, W, H);
-    ink.fillStyle = `rgba(${rgb},.85)`;
-    for (let i = 0; i < dots.length; i += 1) {
-      const p = dots[i];
-      const dx = p.x - mouse.x, dy = p.y - mouse.y, d = Math.hypot(dx, dy);
-      if (d < 130 && d > 0) { const push = 1 + Math.min(mouse.speed / 14, 5); p.x += dx / d * push; p.y += dy / d * push; }
-      p.x = (p.x + p.vx + W) % W; p.y = (p.y + p.vy + H) % H;
-      ink.fillRect(p.x - 1, p.y - 1, 2, 2);
-      for (let j = i + 1; j < dots.length; j += 1) {
-        const q = dots[j], x = p.x - q.x, y = p.y - q.y, far = x * x + y * y;
-        if (far < 14000) {
-          ink.strokeStyle = `rgba(${rgb},${(1 - far / 14000) * .28})`;
-          ink.beginPath(); ink.moveTo(p.x, p.y); ink.lineTo(q.x, q.y); ink.stroke();
-        }
+  all('.card').forEach((card) => {
+    const run = () => scramble(card.querySelector('h3'));
+    card.addEventListener('pointerenter', run);
+    card.addEventListener('focus', run);
+    card.addEventListener('pointermove', (event) => {
+      const box = card.getBoundingClientRect();
+      card.style.setProperty('--x', `${event.clientX - box.left}px`);
+      card.style.setProperty('--y', `${event.clientY - box.top}px`);
+    });
+  });
+
+  /* ---- reveals ---- */
+  if ('IntersectionObserver' in window) {
+    document.documentElement.classList.add('js');
+    const seen = new IntersectionObserver((entries) => entries.filter((entry) => entry.isIntersecting).forEach((entry, i) => {
+      seen.unobserve(entry.target);
+      setTimeout(() => entry.target.classList.add('in'), i * 90);
+    }), { threshold: .12 });
+    all('.reveal, .head').forEach((item) => seen.observe(item));
+  }
+
+  /* ---- a canvas that keeps its sharpness ---- */
+  function fit(canvas) {
+    const scale = Math.min(devicePixelRatio || 1, 2);
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+    }
+    const ink = canvas.getContext('2d');
+    ink.setTransform(scale, 0, 0, scale, 0, 0);
+    ink.clearRect(0, 0, width, height);
+    return { ink, width, height };
+  }
+
+  /* ---- the starfield ---- */
+  const sky = $('#sky');
+  // Each colour's glow is drawn once and stamped, which is far cheaper.
+  const glows = ['230,232,236', '125,156,255', '150,215,255'].map((rgb) => {
+    const stamp = document.createElement('canvas');
+    stamp.width = stamp.height = 64;
+    const ink = stamp.getContext('2d');
+    const fade = ink.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, `rgba(${rgb},1)`);
+    fade.addColorStop(.12, `rgba(${rgb},.85)`);
+    fade.addColorStop(.35, `rgba(${rgb},.16)`);
+    fade.addColorStop(1, `rgba(${rgb},0)`);
+    ink.fillStyle = fade;
+    ink.fillRect(0, 0, 64, 64);
+    return { stamp, rgb };
+  });
+  const stars = Array.from({ length: 260 }, () => {
+    const depth = Math.random() ** 2;
+    return { x: Math.random(), y: Math.random(), depth, size: 2 + depth * 17, glow: glows[Math.random() * 3 | 0], phase: Math.random() * 6.28, drift: .000004 + depth * .000016 };
+  });
+  const lean = { x: 0, y: 0 };
+  function drawSky(now, passed) {
+    const { ink, width, height } = fit(sky);
+    if (!still.matches) {
+      lean.x += ((pointer.mouse ? pointer.x / innerWidth - .5 : 0) - lean.x) * .04;
+      lean.y += ((pointer.mouse ? pointer.y / innerHeight - .5 : 0) - lean.y) * .04;
+    }
+    const shown = Math.min(stars.length, Math.round(width * height / 4200));
+    for (let i = 0; i < shown; i += 1) {
+      const star = stars[i];
+      if (!still.matches) star.x = (star.x + star.drift * passed) % 1;
+      const x = (star.x * width - lean.x * (14 + star.depth * 90) + width) % width;
+      const y = (star.y * height - lean.y * (14 + star.depth * 90) + height) % height;
+      const twinkle = .6 + .4 * Math.sin(now / 900 + star.phase);
+      ink.globalAlpha = twinkle;
+      ink.drawImage(star.glow.stamp, x - star.size / 2, y - star.size / 2, star.size, star.size);
+      if (star.depth > .82) { // the nearest ones flare
+        ink.globalAlpha = twinkle * .5;
+        ink.fillStyle = `rgb(${star.glow.rgb})`;
+        ink.fillRect(x - star.size * .9, y - .5, star.size * 1.8, 1);
+        ink.fillRect(x - .5, y - star.size * .9, 1, star.size * 1.8);
       }
     }
-    sparks = sparks.filter((s) => s.life > 0);
-    for (const s of sparks) {
-      s.x += s.vx; s.y += s.vy; s.vy += .06; s.life -= .022;
-      ink.fillStyle = `rgba(${rgb},${Math.max(0, s.life)})`;
-      ink.fillRect(s.x - 2, s.y - 2, 4, 4);
-    }
-    mouse.speed *= .9;
-    wave();
+    ink.globalAlpha = 1;
   }
 
-  /* voice waveform, livelier near the pointer */
-  const wv = $('#wave'), wi = wv.getContext('2d');
-  let waveSeen = false, t = 0, talking = false;
-  function wave() {
-    if (!waveSeen) return;
-    const w = wv.clientWidth, h = wv.clientHeight;
-    if (wv.width !== w) { wv.width = w; wv.height = h; }
-    wi.clearRect(0, 0, w, h);
-    wi.fillStyle = `rgb(${rgb})`;
-    t += .08;
-    const box = wv.getBoundingClientRect();
-    for (let i = 0; i * 9 < w; i += 1) {
-      const near = Math.max(0, 1 - Math.hypot(box.left + i * 9 - mouse.x, box.top + h / 2 - mouse.y) / 120);
-      const tall = 5 + Math.abs(Math.sin(t + i * .45) * Math.sin(t * .7 + i * .17)) * (h - 14) * (talking ? .9 : .12 + near * .5);
-      wi.fillRect(i * 9, (h - tall) / 2, 4, tall);
+  /* ---- the voxel stack ---- */
+  const show = $('#stack');
+  const board = $('#voxels');
+  const SIDE = 15;
+  const voxels = [];
+  for (let layer = 0; layer < 4; layer += 1) {
+    for (let i = 0; i < SIDE; i += 1) {
+      for (let j = 0; j < SIDE; j += 1) {
+        const x = i - (SIDE - 1) / 2;
+        const z = j - (SIDE - 1) / 2;
+        if (Math.hypot(x, z) > SIDE / 2 + .3) continue;
+        // Where it belongs, where it waits, and how it moves when blown up.
+        const away = () => (Math.random() - .5) * 46;
+        voxels.push({ layer, x, z, y: (layer - 1.5) * 5.6, from: [away(), -18 - Math.random() * 22, away()], push: [0, 0, 0], speed: [0, 0, 0], red: (i + j + layer) % 4 !== 0, late: Math.random() * .35 });
+      }
     }
   }
-  const loop = () => { paint(); frame = requestAnimationFrame(loop); };
-  function run() {
-    cancelAnimationFrame(frame);
-    if (!still && !document.hidden) loop();
-    else { ink.clearRect(0, 0, W, H); paint(); }
+  let built = 0; // how many layers are in place, eased toward what the scroll asks
+  let wanted = 0;
+  let flash = 0;
+  const sparks = [];
+  const counter = $('#count');
+  const chips = all('.layers li');
+  function measure() {
+    const box = show.getBoundingClientRect();
+    const travel = box.height - innerHeight;
+    // Without motion it simply stands complete.
+    wanted = still.matches || travel <= 0 ? 4 : clamp((-box.top + innerHeight * .35) / (travel * .82), 0, 1) * 4;
   }
-
-  /* headline: letters spring in, then decode */
-  const title = $('#title');
-  const text = title.textContent;
-  title.textContent = '';
-  let n = 0;
-  text.split(' ').forEach((word, w, words) => {
-    const span = document.createElement('span');
-    span.className = w >= words.indexOf('No') ? 'w soft' : 'w';
-    span.setAttribute('aria-hidden', 'true');
-    for (const ch of word) {
-      const c = document.createElement('span');
-      c.className = 'c';
-      c.style.setProperty('--i', n++);
-      c.textContent = c.dataset.ch = ch;
-      span.append(c);
+  function drawVoxels(now) {
+    const { ink, width, height } = fit(board);
+    built += (wanted - built) * (still.matches ? 1 : .09);
+    const full = Math.min(4, Math.floor(built + .08));
+    if (counter.textContent !== String(full)) {
+      counter.textContent = full;
+      chips.forEach((chip, i) => chip.classList.toggle('on', i < full));
     }
-    title.append(span, w < words.length - 1 ? ' ' : '');
+    const turn = still.matches ? .7 : .7 + now / 9000 + (pointer.mouse ? (pointer.x / innerWidth - .5) * .9 : 0);
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    const unit = Math.min(width / 24, height / 30);
+    const points = [];
+    for (const v of voxels) {
+      for (let a = 0; a < 3; a += 1) { // thrown out, then sprung back
+        v.speed[a] += -v.push[a] * .018;
+        v.speed[a] *= .9;
+        v.push[a] += v.speed[a];
+      }
+      const t = clamp((built - v.layer - v.late) / (1 - v.late), 0, 1);
+      if (t <= 0) continue;
+      const settle = 1 - (1 - t) ** 3;
+      const x = v.from[0] + (v.x - v.from[0]) * settle + v.push[0];
+      const y = v.from[1] + (v.y - v.from[1]) * settle + v.push[1];
+      const z = v.from[2] + (v.z - v.from[2]) * settle + v.push[2];
+      const rx = x * cos - z * sin;
+      const rz = x * sin + z * cos;
+      const near = 46 / (46 + rz);
+      points.push({ sx: width / 2 + rx * unit * near, sy: height / 2 - (y * .92 + rz * .34) * unit * near, size: unit * .46 * near, depth: rz, v, t });
+    }
+    points.sort((a, b) => b.depth - a.depth);
+    for (const p of points) {
+      const lit = clamp(.75 - p.depth / 26, .3, 1);
+      ink.globalAlpha = Math.min(1, p.t * 1.6);
+      ink.fillStyle = p.v.red ? `rgb(${91 * lit | 0},${134 * lit | 0},${255 * lit | 0})` : `rgb(${245 * lit | 0},${240 * lit | 0},${232 * lit | 0})`;
+      ink.fillRect(p.sx - p.size / 2, p.sy - p.size / 2, p.size, p.size);
+    }
+    // Each layer is named once it has landed.
+    ink.font = "700 10px 'JetBrains Mono', monospace";
+    ink.textBaseline = 'middle';
+    chips.forEach((chip, i) => {
+      ink.globalAlpha = clamp((built - i - .6) * 2.5, 0, 1);
+      ink.fillStyle = '#F5F5F5';
+      ink.fillText(chip.textContent.toUpperCase(), 16, height / 2 - (i - 1.5) * 5.6 * .92 * unit);
+    });
+    for (let i = sparks.length - 1; i >= 0; i -= 1) {
+      const s = sparks[i];
+      s.x += s.vx; s.y += s.vy; s.vy += .12; s.life -= .018;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      ink.globalAlpha = s.life;
+      ink.fillStyle = s.red ? '#5B86FF' : '#F5F5F5';
+      ink.fillRect(s.x, s.y, 3, 3);
+    }
+    ink.globalAlpha = 1;
+    if (flash > .01) {
+      ink.fillStyle = `rgba(91,134,255,${flash * .35})`;
+      ink.fillRect(0, 0, width, height);
+      flash *= .9;
+    }
+  }
+  $('#panel').addEventListener('click', (event) => {
+    if (still.matches) return;
+    for (const v of voxels) {
+      const out = Math.hypot(v.x, v.z) || 1;
+      v.speed = [v.x / out * (.5 + Math.random() * 1.3), (Math.random() - .35) * 1.5, v.z / out * (.5 + Math.random() * 1.3)];
+    }
+    const box = board.getBoundingClientRect();
+    for (let i = 0; i < 160; i += 1) {
+      const angle = Math.random() * 6.28;
+      const speed = 2 + Math.random() * 9;
+      sparks.push({ x: event.clientX - box.left, y: event.clientY - box.top, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2, life: 1, red: i % 3 !== 0 });
+    }
+    flash = 1;
   });
-  let decoding = 0;
-  function decode() {
-    if (still) return;
-    clearInterval(decoding);
-    const letters = all('.c', title);
-    let step = 0;
-    decoding = setInterval(() => {
-      step += 1.5;
-      letters.forEach((c, i) => { c.textContent = i < step || !/\w/.test(c.dataset.ch) ? c.dataset.ch : '01<>/{}#$%'[Math.random() * 11 | 0]; });
-      if (step >= letters.length) clearInterval(decoding);
-    }, 30);
-  }
-  title.addEventListener('pointerenter', decode);
-  function scramble(el) {
-    const node = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
-    if (still || !node || el.busy) return;
-    const real = node.textContent;
-    let step = 0;
-    el.busy = setInterval(() => {
-      step += 1;
-      node.textContent = [...real].map((c, i) => i < step || c === ' ' ? c : '01<>/#$'[Math.random() * 7 | 0]).join('');
-      if (step >= real.length) { clearInterval(el.busy); el.busy = 0; node.textContent = real; }
-    }, 32);
-  }
-  all('.badge,.tag').forEach((el) => { el.addEventListener('pointerenter', () => scramble(el)); setTimeout(() => scramble(el), 500); });
 
-  /* tilt, glare, spotlight, magnets */
-  let moved = null, queued = false;
-  function follow() {
-    queued = false;
-    if (still || !moved) return;
-    const e = moved;
-    const card = e.target.closest?.('.tilt');
-    all('.tilt').forEach((el) => { if (el !== card) { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); } });
-    if (card) {
-      const r = card.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      const most = Number(card.dataset.tilt || 6) * (r.width > 700 ? .4 : 1);
-      card.style.setProperty('--x', `${x * 100}%`);
-      card.style.setProperty('--y', `${y * 100}%`);
-      card.style.setProperty('--rx', `${(.5 - y) * most}deg`);
-      card.style.setProperty('--ry', `${(x - .5) * most}deg`);
+  /* ---- the reticle, the buttons' pull and the dock ---- */
+  const dot = $('.dot');
+  const reticle = $('.reticle');
+  const frameBox = { x: 0, y: 0, w: 34, h: 34, r: 0 };
+  function drawReticle(now) {
+    if (!pointer.mouse || still.matches || !fine.matches) return;
+    dot.style.transform = `translate(${pointer.x}px,${pointer.y}px)`;
+    // Asked afresh each frame: after scrolling, what was under the pointer has moved away.
+    // The headline is framed by its words, not by the full width of its block.
+    const target = document.elementFromPoint(pointer.x, pointer.y)?.closest('a, button, summary, .panel, h1 .line>span');
+    let goal = { x: pointer.x, y: pointer.y, w: 34, h: 34 };
+    if (target) {
+      const box = target.getBoundingClientRect();
+      goal = { x: box.left + box.width / 2, y: box.top + box.height / 2, w: box.width + 14, h: box.height + 14 };
     }
-    for (const m of all('.magnet')) {
-      const r = m.getBoundingClientRect();
-      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      m.style.transform = Math.hypot(dx, dy) < r.width * .75 ? `translate(${dx * .22}px,${dy * .28}px)` : '';
+    reticle.classList.toggle('locked', !!target);
+    for (const key of ['x', 'y', 'w', 'h']) frameBox[key] += (goal[key] - frameBox[key]) * .2;
+    // Framing something, it levels out by less than an eighth of a turn. A quarter
+    // turn would stand a wide frame on its end.
+    frameBox.r = target ? (((frameBox.r % 90) + 135) % 90 - 45) * .8 : (now / 22) % 360;
+    reticle.style.width = `${frameBox.w}px`;
+    reticle.style.height = `${frameBox.h}px`;
+    reticle.style.transform = `translate(${frameBox.x - frameBox.w / 2}px,${frameBox.y - frameBox.h / 2}px) rotate(${frameBox.r}deg)`;
+  }
+  const buttons = all('.btn, .badge');
+  const dock = all('.dock a');
+  function pull() {
+    for (const button of buttons) {
+      const box = button.getBoundingClientRect();
+      const dx = pointer.x - (box.left + box.width / 2 - (button.pulledX || 0));
+      const dy = pointer.y - (box.top + box.height / 2 - (button.pulledY || 0));
+      const near = !still.matches && Math.hypot(dx, dy) < box.width / 2 + 40;
+      button.pulledX = near ? dx * .18 : 0;
+      button.pulledY = near ? dy * .25 : 0;
+      button.style.translate = near ? `${button.pulledX}px ${button.pulledY}px` : '';
+    }
+    const roomy = innerWidth > 620 && !still.matches;
+    const over = pointer.over?.closest?.('.dock');
+    for (const item of dock) {
+      const box = item.getBoundingClientRect();
+      const close = over && roomy ? Math.max(0, 1 - Math.abs(pointer.x - (box.left + box.width / 2)) / 120) : 0;
+      if (close) item.style.setProperty('--s', 1 + close * .42);
+      else item.style.removeProperty('--s');
     }
   }
-  addEventListener('pointermove', (e) => {
-    mouse.speed = Math.hypot(e.movementX, e.movementY); mouse.x = e.clientX; mouse.y = e.clientY; moved = e;
-    if (!queued) { queued = true; requestAnimationFrame(follow); }
+  addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    if (!pointer.mouse) Object.assign(frameBox, { x: event.clientX, y: event.clientY });
+    Object.assign(pointer, { x: event.clientX, y: event.clientY, over: event.target, mouse: true });
+    if (!still.matches && fine.matches) document.documentElement.classList.add('pointing');
+    pull();
   }, { passive: true });
-  addEventListener('pointerdown', (e) => {
-    burst(e.clientX, e.clientY, 14);
-    const b = e.target.closest?.('.btn');
-    if (!b || still) return;
-    const r = b.getBoundingClientRect(), wave = document.createElement('span');
-    wave.className = 'ripple';
-    wave.style.left = `${e.clientX - r.left}px`;
-    wave.style.top = `${e.clientY - r.top}px`;
-    b.append(wave);
-    setTimeout(() => wave.remove(), 700);
+  document.documentElement.addEventListener('pointerleave', () => {
+    pointer.mouse = false;
+    document.documentElement.classList.remove('pointing');
   });
 
-  /* parallax */
-  addEventListener('scroll', () => {
-    if (!still) $('.aurora').style.transform = `translateY(${scrollY * -.04}px)`;
-  }, { passive: true });
-
-  /* theme */
-  function theme(b) {
-    const hex = b.dataset.theme;
-    rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
-    root.style.setProperty('--a', hex);
-    root.style.setProperty('--rgb', rgb);
-    press(all('[data-theme]'), b);
-    keep('theme', hex);
-    draw();
-    if (still) run();
+  /* ---- scrolling ---- */
+  const bar = $('.progress');
+  const places = ['top', 'about', 'new', 'stack', 'features', 'app', 'download'].map((id) => document.getElementById(id));
+  function scrolled() {
+    const room = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${room > 0 ? scrollY / room : 0})`;
+    let here = 0;
+    places.forEach((place, i) => { if (place.getBoundingClientRect().top < innerHeight * .5) here = i; });
+    dock.forEach((item, i) => item.classList.toggle('here', i === here));
+    measure();
+    // Leaning back until it has been scrolled up to the middle.
+    const lean = still.matches ? 0 : clamp(($('#tilt').getBoundingClientRect().top - innerHeight * .12) / (innerHeight * .88), 0, 1);
+    $('#tilt').style.transform = `rotateX(${lean * 24}deg) scale(${1 - lean * .08})`;
   }
+  addEventListener('scroll', scrolled, { passive: true });
+  addEventListener('resize', scrolled);
 
-  /* app simulator */
-  const typers = new Map();
-  function type(el, words) {
-    clearInterval(typers.get(el));
-    if (still) return void (el.textContent = words);
-    const tokens = words.split(/(?<=\s)/);
-    let i = 0;
-    el.textContent = '';
-    typers.set(el, setInterval(() => {
-      el.textContent += tokens[i++] || '';
-      if (i >= tokens.length) clearInterval(typers.get(el));
-    }, 55));
+  const zoom = $('#zoom');
+  all('.frame').forEach((frame) => frame.addEventListener('click', () => {
+    const image = zoom.querySelector('img');
+    image.src = frame.dataset.full;
+    image.alt = frame.querySelector('img').alt;
+    zoom.showModal();
+  }));
+  zoom.addEventListener('click', () => zoom.close());
+
+  /* ---- one loop draws what is on screen ---- */
+  const visible = (element) => {
+    const box = element.getBoundingClientRect();
+    return box.bottom > 0 && box.top < innerHeight;
+  };
+  let last = performance.now();
+  function loop(now) {
+    const passed = Math.min(50, now - last);
+    last = now;
+    if (visible(sky)) drawSky(now, passed);
+    if (visible(board)) drawVoxels(now);
+    drawReticle(now);
+    requestAnimationFrame(loop);
   }
-  const chat = () => type($('#chatReply'), `Here is a ring you can run right away.\n\n• spins with a conic gradient\n• follows your theme colour\n• no libraries\n\nPreviewing it in the Canvas. (${$('#model').value.split(' · ')[0]})`);
-  const answers = {
-    'Build an HTML demo': 'I will build a single-file page with an animated card and open it in the Canvas.',
-    'Debug an error': 'Paste the whole error and the file. I will find the cause and propose a change for you to approve.',
-    'Make a small game': 'Here is the core of a snake game in snake.py. Press Run, or open it in your editor.'
-  };
-  all('[data-mode]').forEach((b) => b.onclick = () => {
-    const code = b.dataset.mode === 'code';
-    press(all('[data-mode]'), b);
-    all('[data-screen]').forEach((s) => s.classList.toggle('on', s.dataset.screen === b.dataset.mode));
-    all('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== b.dataset.mode; });
-    $('#brand').textContent = code ? 'OmniCode' : 'OmniChat';
-    code ? type($('#codeReply'), answers['Make a small game']) : chat();
-  });
-  $('#model').onchange = () => { $('#cost').textContent = $('#model').selectedOptions[0].dataset.cost; chat(); };
-  all('[data-ask]').forEach((b) => b.onclick = () => type($('#codeReply'), answers[b.dataset.ask]));
-  all('[data-persona]').forEach((b) => b.onclick = () => press(all('[data-persona]'), b));
-  const perms = {
-    off: ['ph-prohibit', 'Plain chat. The model cannot touch anything.'],
-    read: ['ph-eye', 'Reads files and searches the web. Nothing is changed.'],
-    review: ['ph-lock-key', 'Reads and searches by itself. Asks before it changes a file or runs a command.'],
-    auto: ['ph-lightning', 'Also writes files in the workspace without asking. Commands and apps still ask.'],
-    full: ['ph-warning', 'Never asks, even to delete. A web page it reads could trick it.']
-  };
-  all('[data-perm]').forEach((b) => b.onclick = () => {
-    press(all('[data-perm]'), b);
-    const [icon, words] = perms[b.dataset.perm], note = $('#permNote');
-    note.querySelector('i').className = `ph-duotone ${icon}`;
-    note.querySelector('span').textContent = words;
-    note.classList.add('glow');
-    setTimeout(() => note.classList.remove('glow'), 700);
-  });
-  $('#canvasToggle').onclick = (e) => {
-    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
-    e.currentTarget.setAttribute('aria-pressed', String(on));
-    $('[data-screen=chat]').classList.toggle('solo', !on);
-  };
-  $('#voice').onclick = (e) => {
-    talking = !talking;
-    e.currentTarget.setAttribute('aria-pressed', String(talking));
-    if (still) run();
-  };
-  let hide = 0;
-  $('#ide').onclick = () => {
-    const toast = $('#toast');
-    toast.textContent = 'Opening snake.py in your editor… (demo)';
-    toast.classList.add('on');
-    clearTimeout(hide);
-    hide = setTimeout(() => toast.classList.remove('on'), 2600);
-  };
-  let percent = 0;
-  setInterval(() => { if (!still && !document.hidden) $('#percent').textContent = `${percent = (percent + 1) % 101}%`; }, 60);
-
-  /* cards */
-  $('#vault').onclick = (e) => {
-    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
-    e.currentTarget.setAttribute('aria-pressed', String(on));
-    $('#vaultText').textContent = on ? 'enc:v1:9fQ2…x7Lk== (only your system can open it)' : 'sk-demo-1234567890abcdef';
-  };
-  all('[data-answer]').forEach((b) => b.onclick = () => { $('#shield').textContent = b.dataset.answer; });
-  all('[data-vote]').forEach((b) => b.onclick = () => {
-    const card = b.closest('.answer'), score = card.querySelector('.score');
-    all('.answer').forEach((a) => a.classList.toggle('won', a === card));
-    score.textContent = Number(score.textContent) + 1;
-    score.classList.remove('bump'); void score.offsetWidth; score.classList.add('bump');
-    const r = card.getBoundingClientRect();
-    burst(r.left + r.width / 2, r.top + 10, 60);
-  });
-  function draw() {
-    const c = getComputedStyle(root).getPropertyValue('--a').trim();
-    $('#preview').srcdoc = `<body style="font:14px system-ui;color:#f4f4f5;text-align:center;margin:18px"><style>button{background:${c};border:0;border-radius:99px;padding:9px 20px;cursor:pointer}h2{color:${c}}</style>${$('#src').value}`;
-  }
-  $('#src').value = '<h2>Hello, Canvas</h2>\n<p>Edit me and watch it change.</p>\n<button onclick="this.textContent=\'Clicked!\'">Click me</button>';
-  $('#src').oninput = draw;
-  all('[data-view]').forEach((b) => b.onclick = () => { press(all('[data-view]'), b); $('#stage').classList.toggle('phone', b.dataset.view === 'phone'); });
-  const flash = (name) => all('.key').filter((k) => k.dataset.key === name).forEach((k) => { k.classList.add('down'); setTimeout(() => k.classList.remove('down'), 160); });
-  all('.key').forEach((k) => k.onclick = () => flash(k.dataset.key));
-  addEventListener('keydown', (e) => flash(e.key.length === 1 ? e.key.toLowerCase() : e.key));
-  let updating = 0;
-  $('#update').onclick = () => {
-    clearInterval(updating);
-    let p = 0;
-    updating = setInterval(() => {
-      p = Math.min(100, p + (still ? 100 : 2));
-      $('#bar').style.transform = `scaleX(${p / 100})`;
-      $('#updateText').textContent = p < 80 ? `Downloading ${p}%` : p < 100 ? 'Checking SHA-256…' : 'Verified. Restarting. (demo)';
-      if (p >= 100) clearInterval(updating);
-    }, 40);
-  };
-  $('.acc>button').onclick = (e) => {
-    const open = $('.acc').classList.toggle('open');
-    e.currentTarget.setAttribute('aria-expanded', String(open));
-  };
-
-  /* reduced motion */
-  function motion() {
-    root.classList.toggle('still', still);
-    $('#motion').setAttribute('aria-pressed', String(still));
-    $('#motion').textContent = `Reduced motion: ${still ? 'on' : 'off'}`;
-    if (still) {
-      clearInterval(decoding);
-      all('.c', title).forEach((c) => { c.textContent = c.dataset.ch; });
-      all('.magnet').forEach((m) => { m.style.transform = ''; });
-      $('.aurora').style.transform = '';
-      sparks = [];
-    }
-    run();
-  }
-  $('#motion').onclick = () => { still = !still; keep('still', still ? '1' : '0'); motion(); };
-
-  if ('IntersectionObserver' in window) {
-    root.classList.add('js');
-    const seen = new IntersectionObserver((entries) => entries.filter((x) => x.isIntersecting).forEach((x, i) => {
-      x.target.style.transitionDelay = `${i * 90}ms`;
-      x.target.classList.add('in');
-      setTimeout(() => { x.target.style.transitionDelay = ''; }, 900);
-      seen.unobserve(x.target);
-    }), { threshold: .08 });
-    all('.reveal,.beam').forEach((el) => seen.observe(el));
-    new IntersectionObserver(([x]) => { waveSeen = x.isIntersecting; }).observe(wv);
-  } else waveSeen = true;
-
-  addEventListener('resize', () => { size(); run(); });
-  document.addEventListener('visibilitychange', run);
-  all('[data-theme]').forEach((b) => b.onclick = () => theme(b));
-  size();
-  motion();
-  const chosen = all('[data-theme]').find((b) => b.dataset.theme === load('theme'));
-  chosen ? theme(chosen) : draw();
-  decode();
-  chat();
+  scrolled();
+  built = still.matches ? 4 : 0;
+  requestAnimationFrame(loop);
 })();
 </script>
 </body>
