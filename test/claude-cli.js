@@ -58,7 +58,7 @@ async function explain(code, status, env) {
 
 async function chat() {
   const env = { ...clean, ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`, ANTHROPIC_API_KEY: 'test-only-key' };
-  const code = createClaudeCode({ env });
+  const code = createClaudeCode({ env, profile: () => true });
   const status = await code.status();
   check('the installed tool is found and says its version', status.found && /^\d+\./.test(status.version) || status);
   const listed = await code.warm({ cwd: work, model: 'haiku', mode: 'manual' });

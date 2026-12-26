@@ -43,7 +43,8 @@ process.stdin.on('data', (chunk) => {
       prompt = typeof row.message.content === 'string' ? row.message.content : row.message.content.map((block) => block.text || block.type).join(' ');
       fs.writeFileSync(path.join(process.cwd(), 'prompt.txt'), prompt);
       fs.writeFileSync(path.join(process.cwd(), 'args.json'), JSON.stringify(args));
-      out({ type: 'system', subtype: 'init', session_id: '33333333-3333-4333-8333-333333333333', model: 'stand-in' });
+      // Each chat still being answered has a session of its own, as the real tool's do.
+      out({ type: 'system', subtype: 'init', session_id: prompt === 'wait' ? require('crypto').randomUUID() : '33333333-3333-4333-8333-333333333333', model: 'stand-in' });
       out({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'thinking' } } });
       out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'Weighing it.' } } });
       if (prompt === 'wait') out({ type: 'stream_event', event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'w1', name: 'Write' } } });
@@ -259,6 +260,17 @@ async function ui(win) {
   check('pressing the line shows the file being written beside the chat', await js(`return $('#ccPane').classList.contains('open') && $('#ccPaneBody .cc-written').textContent.includes('<h1>Half writ') && $('#ccPaneBody strong').textContent.includes('page.html') || $('#ccPane').innerText`));
   await js(`$('#ccSend').click(); await wait(1200);`);
   check('the line goes when it stops', await js(`return $('#ccDoing').hidden && $('#ccSend').title === 'Send'`));
+  const startOne = () => js(`$('#ccNew').click(); await wait(400); $('#ccInput').value='wait'; $('#ccSend').click(); await wait(2500);`);
+  await startOne();
+  await js(`$('#ccNew').click(); await wait(500);`);
+  check('another chat can be opened while one is being answered', await js(`return $('#ccSend').title === 'Send' && $('#ccDoing').hidden && $$('#ccList .cc-spin').length === 1 || $('#ccList').innerText`));
+  await js(`$('#ccInput').value='wait'; $('#ccSend').click(); await wait(2500);`);
+  check('and each has a reply of its own going', await js(`return $('#ccSend').title === 'Stop' && $$('#ccList .cc-spin').length === 2 || $('#ccList').innerHTML.slice(0, 500)`));
+  await js(`$('#ccSend').click(); await wait(1500);`);
+  check('stopping one leaves the other running', await js(`return $('#ccSend').title === 'Send' && $$('#ccList .cc-spin').length === 1 || $('#ccList').innerHTML.slice(0, 500)`));
+  await js(`$('#ccList .cc-spin').closest('[data-chat]').click(); await wait(700);`);
+  check('going back shows the reply still being written', await js(`return $('#ccSend').title === 'Stop' && !$('#ccDoing').hidden && $('.cc-thought').textContent.includes('Weighing it.') || $('#ccThread').innerText`));
+  await js(`$('#ccSend').click(); await wait(1500);`);
   const key = async (keyCode) => {
     win.webContents.focus();
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
@@ -366,7 +378,7 @@ async function ui(win) {
   await js(`$('#ccAsideClose').click();`);
   check('the side panel button works here too', await js(`return getComputedStyle($('#canvasBtn')).display !== 'none'`));
   await js(`$('#mcpBtn').click(); await wait(900);`);
-  check('MCP has its own labelled button and opens on this view\'s list', await js(`return $('#mcpBtn').innerText.trim() === 'MCP' && $('#mcpOverlay').classList.contains('open') && $('#mcpTitle').textContent === 'For Claude Code' || $('#mcpTitle').textContent`));
+  check('MCP has its own labelled button and opens on this view\'s list', await js(`return $('#mcpBtn').textContent.trim() === 'MCP' && $('#mcpOverlay').classList.contains('open') && $('#mcpTitle').textContent === 'For Claude Code' || $('#mcpTitle').textContent`));
   await shot('claude-mcp');
   const list = JSON.stringify({ mcpServers: { calc: { command: 'node', args: ['--version'] } } });
   await js(`$('#mcpServers').value = ${JSON.stringify(list)}; $('#mcpSave').click(); for (let i = 0; i < 80; i += 1) { if ((await window.omni.agent.info()).claudeServers) break; await wait(100); }`);

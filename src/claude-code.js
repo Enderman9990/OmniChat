@@ -27,7 +27,11 @@ function age(updated) {
 
 let app = null; // { prefs, persistPrefs }
 let on = false;
-let busy = false;
+let busy = false; // of the chat on show
+let key = 'new-0'; // names the chat on show; it stays when the chat gets its id
+let drafts = 0;
+const runs = new Map(); // key -> the reply being written there
+const keys = new Map(); // chat id -> the key it started under
 let chats = [];
 let current = null; // the open chat's id; null for a new one
 let folder = '';
@@ -125,14 +129,23 @@ function showFolder() {
   $('#ccFolder').title = folder || 'A folder is made for this chat';
 }
 
+// The saved chats, with any just started that is not saved yet.
+function listed() {
+  const saved = new Set(chats.map((chat) => chat.id));
+  const started = [...runs.values()].filter((run) => !saved.has(run.id || run.key) && !saved.has(run.key)).map((run) => ({
+    id: run.id || run.key, cwd: run.folder, title: run.messages.findLast((m) => m.role === 'user')?.text.slice(0, 80) || 'New chat', source: 'Command line', updated: run.since, model: '', effort: ''
+  }));
+  return [...started, ...chats];
+}
+
 function renderList() {
   const query = $('#ccSearch').value.trim().toLowerCase();
-  const shown = chats.filter((chat) => !query || `${chat.title} ${chat.cwd}`.toLowerCase().includes(query));
+  const shown = listed().filter((chat) => !query || `${chat.title} ${chat.cwd}`.toLowerCase().includes(query));
   let heading = '';
   draw('#ccList', shown.map((chat) => {
     const label = age(chat.updated) === heading ? '' : `<div class="list-label">${heading = age(chat.updated)}</div>`;
     return `${label}<button type="button" class="chat-row cc-chat${chat.id === current ? ' active' : ''}" data-chat="${escapeHtml(chat.id)}" title="${escapeHtml(`${chat.cwd} (${chat.source})`)}">
-    <i class="${chat.id === current ? 'ph-fill' : 'ph'} ${chat.source === 'Desktop app' ? 'ph-desktop' : 'ph-terminal'}"></i>
+    <i class="${runs.has(keys.get(chat.id) || chat.id) ? 'ph ph-circle-notch cc-spin' : `${chat.id === current ? 'ph-fill' : 'ph'} ${chat.source === 'Desktop app' ? 'ph-desktop' : 'ph-terminal'}`}"></i>
     <span class="chat-title">${escapeHtml(chat.title)}<small>${escapeHtml(leaf(chat.cwd))}</small></span></button>`;
   }).join('')
     || `<p class="cc-none">${chats.length ? 'No chat matches.' : 'No Claude Code chats yet.'}</p>`);
@@ -344,19 +357,21 @@ function setBusy(value) {
   clearInterval(ticking);
   $('#ccDoing').hidden = !value;
   if (!value) return;
-  since = Date.now();
-  setDoing();
+  const run = runs.get(key);
+  since = run?.since || Date.now();
+  setDoing(run?.doing || undefined);
   tick();
   ticking = setInterval(tick, 1000);
 }
 
 async function openChat(id) {
-  if (busy) return toast('Wait for the reply, or stop it first.');
-  const chat = chats.find((item) => item.id === id);
-  current = chat ? id : null;
+  const chat = listed().find((item) => item.id === id);
+  key = chat ? keys.get(id) || id : `new-${drafts += 1}`;
+  const run = runs.get(key);
+  current = chat ? run?.id || (id === key && run ? null : id) : null;
   closeAside();
   resetPane();
-  writing = null;
+  writing = run?.writing || null;
   attachedFiles = [];
   renderFiles();
   folder = chat ? chat.cwd : ''; // a new chat gets its own workspace
@@ -364,9 +379,11 @@ async function openChat(id) {
   $('#ccFork').checked = false;
   showFolder();
   renderList();
-  const found = chat ? await api().read(id) : [];
-  if (current !== (chat ? id : null)) return; // another was opened meanwhile
+  const opening = key;
+  const found = run ? run.messages : chat ? await api().read(id) : [];
+  if (key !== opening) return; // another was opened meanwhile
   messages = found;
+  setBusy(runs.has(key));
   renderThread();
 }
 
@@ -426,11 +443,12 @@ const refresh = (again) => Promise.all([loadChats(), loadStatus(again)]).catch((
 async function chooseFolder() {
   const picked = await api().folder();
   if (!picked) return;
-  if (busy) return toast('Wait for the reply, or stop it first.');
   // A chat belongs to its folder, so another folder starts a new one.
-  if (current) {
+  if (current || busy) {
+    key = `new-${drafts += 1}`;
     current = null;
     messages = [];
+    setBusy(false);
     renderList();
   }
   folder = picked;
@@ -440,7 +458,7 @@ async function chooseFolder() {
 
 // What a message is sent with, and what the tool is started with ahead of it.
 const settings = () => ({
-  cwd: folder, id: current, addDirs, model: $('#ccCustom').value.trim() || $('#ccModel').value, effort: $('#ccEffort').value, mode: $('#ccMode').value,
+  cwd: folder, id: current, chat: key, addDirs, model: $('#ccCustom').value.trim() || $('#ccModel').value, effort: $('#ccEffort').value, mode: $('#ccMode').value,
   disallowed: $('#ccBlocked').value, instructions: $('#ccExtra').value
 });
 
@@ -683,12 +701,14 @@ function ownCommand(prompt) {
 async function send() {
   const side = /^\/btw\s+([\s\S]+)/.exec($('#ccInput').value.trim());
   if (side) return sideQuestion(side[1]);
-  if (busy) return api().stop();
+  if (busy) return api().stop(key);
   let prompt = $('#ccInput').value.trim();
   if (!prompt && attachedFiles.length) prompt = 'Look at the attached files.';
   if (!prompt) return;
   if (ownCommand(prompt)) return;
+  const at = key;
   if (!(await ensureFolder())) return toast('A workspace folder could not be made. Choose one with Change.');
+  if (key !== at) return; // another chat was opened meanwhile
   // Enter may have been pressed twice meanwhile.
   prompt = $('#ccInput').value.trim() || (attachedFiles.length ? prompt : '');
   if (busy || !prompt) return;
@@ -700,25 +720,36 @@ async function send() {
   $('#ccInput').value = '';
   grow();
   showCommands();
+  const run = { key, id: current, folder, messages, since: Date.now(), doing: null, writing: null };
+  runs.set(key, run);
   setBusy(true);
+  renderList();
   renderThread();
-  const began = Date.now() - 50;
+  const began = run.since - 50;
   let result;
   try {
     result = await api().send({ ...settings(), prompt, files, fork: $('#ccFork').checked });
   } catch (error) {
     result = { ok: false, error: error.message };
   }
-  if (result?.id) current = result.id;
+  if (result?.id) {
+    run.id = result.id;
+    keys.set(result.id, run.key);
+  }
   for (const part of answer.parts) if (part.tool && !part.tool.done) part.tool.stopped = true;
   if (result?.stopped) answer.stopped = true;
   else if (!result?.ok) answer.error = result?.error || 'Claude Code did not answer.';
-  $('#ccFork').checked = false;
-  answer.files = await api().made(folder, began);
-  setBusy(false);
-  renderThread();
-  openMadePage(answer);
-  await sentToTerminal(prompt, answer);
+  answer.files = await api().made(run.folder, began);
+  runs.delete(run.key);
+  // Another chat may be on show by now; its view is left as it is.
+  if (key === run.key) {
+    $('#ccFork').checked = false;
+    current = run.id || current;
+    setBusy(false);
+    renderThread();
+    openMadePage(answer);
+    await sentToTerminal(prompt, answer);
+  } else toast('Claude Code finished in another chat.');
   loadUsage(30000);
   await loadChats();
 }
@@ -740,11 +771,21 @@ async function openInEditor(path) {
 }
 
 function heard(event) {
-  const answer = messages[messages.length - 1];
-  if (!busy || answer?.role !== 'assistant') return;
-  if (event.type === 'start') current = event.id;
-  else if (event.type === 'doing') return setDoing(event);
-  else if (event.type === 'thought') {
+  const run = runs.get(event.chat);
+  const answer = run?.messages.at(-1);
+  if (answer?.role !== 'assistant') return;
+  const shown = run.key === key;
+  if (event.type === 'start') {
+    run.id = event.id;
+    keys.set(event.id, run.key);
+    if (shown) current = event.id;
+    return loadChats();
+  }
+  if (event.type === 'doing') {
+    run.doing = event;
+    return shown ? setDoing(event) : undefined;
+  }
+  if (event.type === 'thought') {
     const last = answer.parts[answer.parts.length - 1];
     if (last?.thought !== undefined) last.thought += event.text;
     else answer.parts.push({ thought: event.text, id: `thought-${thoughts += 1}` });
@@ -754,16 +795,19 @@ function heard(event) {
     else answer.parts.push({ text: event.text });
   } else if (event.type === 'tool') {
     if (['Write', 'Update'].includes(event.tool.verb)) {
-      writing = event.tool;
-      updateLive(writing);
+      run.writing = event.tool;
+      if (shown) {
+        writing = event.tool;
+        updateLive(writing);
+      }
     }
     // Sent once when it starts and again with its answer.
     const at = answer.parts.findIndex((part) => part.tool?.id === event.tool.id);
-    if (event.tool.done && !event.tool.failed && ['Write', 'Update'].includes(event.tool.verb)) openInEditor(event.tool.target);
+    if (shown && event.tool.done && !event.tool.failed && ['Write', 'Update'].includes(event.tool.verb)) openInEditor(event.tool.target);
     if (at < 0) answer.parts.push({ tool: event.tool });
     else answer.parts[at] = { tool: event.tool };
   }
-  paint();
+  if (shown) paint();
 }
 
 function grow() {
@@ -1013,7 +1057,7 @@ export function initClaudeCode(host) {
       openChat(null);
     } else if (event.key === 'Escape' && busy) {
       event.stopPropagation();
-      api().stop();
+      api().stop(key);
     }
   }, true);
   syncClaude(app.prefs.mode);

@@ -51,18 +51,19 @@ if (!step) {
           check('old version stores the key as plain text', (await stored()).geminiKey === KEY);
         } else {
           const saved = await stored();
-          check(`${step} start: the page keeps no key`, saved.geminiKey === 'omni-key:geminiKey' && saved.customKey === 'omni-key:customKey' && !JSON.stringify(saved).includes(KEY) || saved);
-          check(`${step} start: the page is not given the key`, String(await shown()) === 'omni-key:geminiKey,omni-key:customKey' || await shown());
+          // A Linux computer with no keyring holds a key only while the app runs.
+          const forgotten = process.platform === 'linux' && !require(path.join(root, 'vault.js')).seal('x');
+          if (forgotten) console.log('NOTE no keyring here: keys are held only while the app runs');
+          if (!forgotten) check(`${step} start: the page keeps no key`, saved.geminiKey === 'omni-key:geminiKey' && saved.customKey === 'omni-key:customKey' && !JSON.stringify(saved).includes(KEY) || saved);
+          if (!forgotten) check(`${step} start: the page is not given the key`, String(await shown()) === 'omni-key:geminiKey,omni-key:customKey' || await shown());
           const file = path.join(app.getPath('userData'), 'keys.json');
           const { createKeys } = require(path.join(root, 'keys.js'));
           const held = createKeys({ file });
           const disk = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-          // With no keyring nothing is written, so there is nothing to find again.
-          if (process.platform === 'linux' && !require(path.join(root, 'vault.js')).seal('x')) console.log('NOTE no keyring here: keys are held only while the app runs');
-          else check(`${step} start: the keys are still there`, held.all().geminiKey === KEY && held.all().customKey === `${KEY}-c` || Object.keys(held.all()));
+          if (!forgotten) check(`${step} start: the keys are still there`, held.all().geminiKey === KEY && held.all().customKey === `${KEY}-c` || Object.keys(held.all()));
           check(`${step} start: no key is written as plain text`, !disk.includes(KEY));
           const sent = (url) => held.headers(url, { Authorization: 'Bearer omni-key:customKey' }).Authorization;
-          check(`${step} start: a key goes only to its own address`, sent('http://localhost:1/v1/models') === `Bearer ${KEY}-c` && sent('https://example.com/v1') === undefined);
+          if (!forgotten) check(`${step} start: a key goes only to its own address`, sent('http://localhost:1/v1/models') === `Bearer ${KEY}-c` && sent('https://example.com/v1') === undefined);
         }
         if (step === 'later') {
           // A key this computer cannot open survives saving the settings.

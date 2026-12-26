@@ -85,7 +85,7 @@ function javaClass(code) {
   return { file, name: space ? `${space}.${file}` : file };
 }
 
-const { childEnv } = require('./security');
+const { commandEnv } = require('./security');
 
 // The full path of a program found through PATH, or its name when it is not.
 function locate(command) {
@@ -289,7 +289,7 @@ function createRunner({ dir, fetcher, system = true, bundled = '' }) {
     return { command: found.command, args: [...found.args, '-u', name] };
   }
 
-  const spawnOptions = (work) => ({ cwd: work, env: childEnv({ PYTHONIOENCODING: 'utf-8', ZIG_GLOBAL_CACHE_DIR: path.join(dir, 'zig-cache') }), stdio: ['ignore', 'pipe', 'pipe'] });
+  const spawnOptions = (work) => ({ cwd: work, env: commandEnv({ PYTHONIOENCODING: 'utf-8', ZIG_GLOBAL_CACHE_DIR: path.join(dir, 'zig-cache') }), stdio: ['ignore', 'pipe', 'pipe'] });
 
   // A script that runs the program in its own terminal window, outside the app.
   // Given a file, that file is run where it is, so it finds what sits beside it.

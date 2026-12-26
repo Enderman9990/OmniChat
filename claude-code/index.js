@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
-const { childEnv: safeEnv } = require('../security');
+const { childEnv: safeEnv, isSecret, sharedNames } = require('../security');
 
 const SYSTEMS = { win32: './windows', darwin: './mac', linux: './linux' };
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -137,12 +137,11 @@ function describe(file, size) {
  * @param {{ platform?: string, home?: string, env?: object, start?: Function }} [options]
  *   given by the tests; the app uses this computer's own.
  */
-// How long a finished background task has to be followed by more writing, and the
-// longest a reply is held open for one.
+// A reply held for background work ends on what Claude Code reports. Should every
+// task be reported finished and nothing more be written, it ends shortly after.
 const FOLLOW_UP = 15000;
-const BACKGROUND = 10 * 60 * 1000;
 
-function createClaudeCode({ platform = process.platform, home = os.homedir(), env = process.env, start = spawn } = {}) {
+function createClaudeCode({ platform = process.platform, home = os.homedir(), env = process.env, start = spawn, profile = () => false } = {}) {
   const system = SYSTEMS[platform] ? require(SYSTEMS[platform]) : null;
   const where = { home, env };
   const projects = () => path.join(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'projects');
@@ -189,10 +188,12 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
 
   function command(args) {
     const { file } = locate();
-    // Claude Code gets its own settings and sign-in variables, not the rest of
-    // this computer's environment.
-    const theirs = Object.keys(env).filter((name) => /^(ANTHROPIC|CLAUDE|AWS|GOOGLE|CLOUD_ML|VERTEX|AZURE|NODE|NPM_CONFIG|GIT|SSH|MSYS)/i.test(name) || ['APPDIR', 'LD_LIBRARY_PATH', 'BROWSER', 'EDITOR'].includes(name));
-    const childEnv = safeEnv({}, theirs, env);
+    // The same rules as for commands, plus Claude Code's own settings that are
+    // not secrets. Sign-in variables go only if the user turned that on for it.
+    const signIn = profile();
+    const theirs = Object.keys(env).filter((name) => ['APPDIR', 'LD_LIBRARY_PATH', 'BROWSER', 'EDITOR', 'SSH_AUTH_SOCK'].includes(name)
+      || (/^(ANTHROPIC|CLAUDE|CLOUD_ML|VERTEX|GOOGLE|AWS|AZURE|GIT|MSYS)_/i.test(name) && (signIn || !isSecret(name))));
+    const childEnv = safeEnv({}, [...sharedNames(), ...theirs], env);
     // Said by a Claude Code that started this app; a new one would refuse.
     for (const name of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_CHILD_SESSION']) delete childEnv[name];
     // An AppImage's own folders would make the programs it starts, the browser
@@ -383,7 +384,8 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
   // plugins, servers and the whole chat again before the first word. It is
   // replaced when the folder, a setting or the chat differs, and also when the
   // chat was written to elsewhere, so it never answers from an old copy.
-  let proc = null;
+  const procs = new Map(); // chat -> its own tool, so each chat can have a reply going
+  const chatOf = (options) => String(options?.chat || '');
   const IDLE = 10 * 60000;
   let showThinking = true; // turned off for a copy too old to know the option
   let scanned = null; // the commands built into the program, once read
@@ -441,7 +443,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     return { ...view, lines: [], added: 0, removed: 0, live: text.slice(-6000) };
   }
 
-  const keyOf = (options) => JSON.stringify([options.cwd, flags({ ...options, id: null, fork: false }), options.mcpHash]);
+  const keyOf = (options) => JSON.stringify([options.cwd, flags({ ...options, id: null, fork: false }), options.mcpHash, sharedNames(), profile()]);
 
   function changedElsewhere(p) {
     if (!p.id) return false;
@@ -466,10 +468,9 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     }
   }
 
-  function drop() {
-    const p = proc;
-    proc = null;
+  function drop(p) {
     if (!p) return;
+    if (procs.get(p.chat) === p) procs.delete(p.chat);
     clearTimeout(p.idle);
     kill(p.child);
   }
@@ -481,7 +482,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     p.turn = null;
     p.seen = Date.now();
     clearTimeout(p.idle);
-    p.idle = setTimeout(() => { if (proc === p) drop(); }, IDLE);
+    p.idle = setTimeout(() => { if (procs.get(p.chat) === p) drop(p); }, IDLE);
     p.idle.unref?.();
     turn.resolve({ id: p.id || undefined, ...answer });
   }
@@ -491,7 +492,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     const turn = p.turn;
     turn?.event({ type: 'doing', name: 'asking' });
     const allowed = turn ? await turn.ask(tool, input || {}).catch(() => false) : false;
-    if (proc !== p) return;
+    if (procs.get(p.chat) !== p) return;
     p.write({ type: 'control_response', response: { subtype: 'success', request_id: row.request_id,
       response: allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not allow this.' } } });
   }
@@ -587,26 +588,26 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
       if (!row.is_error && turn.tasks.size) {
         turn.held = { ok: true };
         clearTimeout(turn.wait);
-        // Something such as a dev server never finishes, so the wait has an end.
-        turn.wait = setTimeout(() => { if (p.turn === turn) finish(p, turn.held); }, BACKGROUND);
         return doing('background', { target: [...turn.tasks.values()].pop() });
       }
       if (!row.is_error) return finish(p, { ok: true });
       const said = String(row.result || (row.errors || []).join('\n') || row.subtype);
       const signedOut = /not logged in|run \/login/i.test(said);
       finish(p, { ok: false, signedOut, error: signedOut ? 'Claude Code is not signed in yet.' : said.slice(0, 600) });
-      drop(); // start afresh after a failure
+      drop(p); // start afresh after a failure
     }
   }
 
   // The tool for these settings and this chat: the one already there, or a new one.
   function open(options) {
     const key = keyOf(options);
+    const chat = chatOf(options);
+    const proc = procs.get(chat);
     if (proc && proc.key === key && proc.id === (options.id || null) && !options.fork && !changedElsewhere(proc)) return proc;
-    drop();
+    drop(proc);
     const [file, args, childEnv] = command(flags(options));
     const child = start(file, args, { cwd: options.cwd, env: childEnv, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], detached: platform !== 'win32' });
-    const p = { child, key, id: options.id || null, turn: null, errors: '', seen: Date.now(), asides: new Map(), asked: 0 };
+    const p = { child, key, chat, id: options.id || null, turn: null, errors: '', seen: Date.now(), asides: new Map(), asked: 0 };
     p.commands = new Promise((resolve) => {
       p.listed = resolve;
       setTimeout(resolve, 90000, []).unref?.();
@@ -626,7 +627,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     child.stderr.on('data', (chunk) => { p.errors = (p.errors + chunk).slice(-2000); });
     child.stdin.on('error', () => {}); // it closed first; the exit says why
     const closed = (code) => {
-      if (proc === p) proc = null;
+      if (procs.get(p.chat) === p) procs.delete(p.chat);
       clearTimeout(p.idle);
       p.listed([]);
       for (const waiting of p.asides.values()) waiting({ ok: false, error: 'Claude Code stopped before answering.' });
@@ -649,7 +650,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
       closed(-1);
     });
     child.on('close', closed);
-    proc = p;
+    procs.set(chat, p);
     p.write({ type: 'control_request', request_id: 'init', request: { subtype: 'initialize' } });
     return p;
   }
@@ -667,7 +668,8 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
    * @returns {Promise<{ name: string, about: string, hint: string }[]>} its slash commands
    */
   function warm(options) {
-    if (proc?.turn) return proc.commands;
+    const running = procs.get(chatOf(options));
+    if (running?.turn) return running.commands;
     if (!locate() || folderGone(String(options.cwd || ''))) return Promise.resolve([]);
     const reported = open({ ...options, fork: false }).commands;
     return Promise.all([reported, builtins()]).then(([listed, built]) => (!listed.length ? [] : [...listed,
@@ -679,8 +681,9 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
    * added to it. It can be asked while a reply is being written.
    */
   function aside(options, question, history = []) {
-    if (!proc?.turn && (!locate() || folderGone(String(options.cwd || '')))) return Promise.resolve({ ok: false, error: 'Claude Code was not found, or the folder is gone.' });
-    const p = proc?.turn ? proc : open({ ...options, fork: false });
+    const running = procs.get(chatOf(options));
+    if (!running?.turn && (!locate() || folderGone(String(options.cwd || '')))) return Promise.resolve({ ok: false, error: 'Claude Code was not found, or the folder is gone.' });
+    const p = running?.turn ? running : open({ ...options, fork: false });
     const id = `aside-${p.asked += 1}`;
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
@@ -714,7 +717,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
    * @returns {Promise<{ ok: boolean, id?: string, error?: string }>}
    */
   function send(options, { event, ask }) {
-    if (proc?.turn) return Promise.resolve({ ok: false, error: 'Claude Code is still working on the last message.' });
+    if (procs.get(chatOf(options))?.turn) return Promise.resolve({ ok: false, error: 'Claude Code is still working on the last message.' });
     if (!locate()) return Promise.resolve({ ok: false, error: 'Claude Code was not found on this computer.' });
     const cwd = String(options.cwd || '');
     if (folderGone(cwd)) return Promise.resolve({ ok: false, error: `The folder of this chat is gone: ${cwd || 'none chosen'}` });
@@ -795,13 +798,15 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     });
   }
 
-  function stop() {
-    const p = proc;
-    if (!p) return;
-    p.stopped = true;
-    drop();
-    finish(p, { ok: false, stopped: true });
-    clearTimeout(p.idle);
+  // One chat's reply, or with no name every one of them.
+  function stop(chat) {
+    for (const p of [...procs.values()]) {
+      if (chat !== undefined && p.chat !== chat) continue;
+      p.stopped = true;
+      drop(p);
+      finish(p, { ok: false, stopped: true });
+      clearTimeout(p.idle);
+    }
   }
 
   function endLogin() {

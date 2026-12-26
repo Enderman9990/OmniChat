@@ -62,7 +62,8 @@ setAddedModels(prefs.added);
 
 const activeChat = () => chats.find((c) => c.id === activeId) || null;
 // A scheduled prompt answering in another chat does not hold this one up.
-const isBusy = () => [...streams.values()].some((s) => !s.background || s.chatId === activeId);
+// Only the chat on show: every other one can have its own reply going.
+const isBusy = () => [...streams.values()].some((s) => s.chatId === activeId);
 
 /* ---------- persistence and feedback ---------- */
 
@@ -466,7 +467,7 @@ function updateSendButton() {
 }
 
 function stopStream() {
-  streams.forEach((s) => { if (!s.background || s.chatId === activeId) s.controller.abort(); });
+  streams.forEach((s) => { if (s.chatId === activeId) s.controller.abort(); });
 }
 
 // A program that was asked for opens in the Canvas and runs there. Running

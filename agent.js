@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { childEnv, launch, decide, externalUrl, RUNS_BY_ITSELF } = require('./security');
+const { childEnv, commandEnv, envSummary, isSecret, share, sharedNames, nameList, launch, decide, externalUrl, RUNS_BY_ITSELF } = require('./security');
 const { canonical, inside: insideOf, isNetwork } = require('./paths');
 const jsonFile = require('./json-file');
 const { exec, stopAll, LIMIT } = require('./processes');
@@ -240,25 +240,29 @@ const WAITING = '$line = [Console]::In.ReadLine(); if (-not $line) { exit }; $pa
   + 'Set-Location -LiteralPath $utf8.GetString([Convert]::FromBase64String($part[0])); [Environment]::CurrentDirectory = (Get-Location).ProviderPath; '
   + '. ([ScriptBlock]::Create($utf8.GetString([Convert]::FromBase64String($part[1]))))';
 let spare = null;
+function dropShell() {
+  spare?.kill();
+  spare = null;
+}
 function prepareShell() {
   if (process.platform !== 'win32' || (spare && spare.exitCode === null && !spare.killed)) return;
-  spare = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WAITING.replace(/"/g, "'")], { env: childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  spare = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WAITING.replace(/"/g, "'")], { env: commandEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   spare.on('error', () => { spare = null; });
   spare.stdin.on('error', () => {});
 }
 
-async function shell(command, cwd) {
+async function shell(command, cwd, group) {
   const child = spare && spare.exitCode === null && !spare.killed ? spare : null;
   spare = null;
   if (!child) {
-    const cold = exec(...shellCommand(command), { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const cold = exec(...shellCommand(command), { cwd, group, stdio: ['ignore', 'pipe', 'pipe'] });
     // Not at the same time as this one: two starting together are both slow.
     cold.then(prepareShell, prepareShell);
     return cold;
   }
   const encode = (text) => Buffer.from(text, 'utf8').toString('base64');
   // The exit code is what powershell -Command would have given.
-  const result = exec(null, null, { child });
+  const result = exec(null, null, { child, group });
   child.stdin.end(`${encode(cwd)} ${encode(`${WIDE}${command}\nif ($?) { exit 0 } else { exit 1 }`)}\n`);
   prepareShell();
   return result;
@@ -345,7 +349,7 @@ function parseServers(text) {
 function describeServer([name, { command, args = [], env = {}, inheritEnv = [] }]) {
   const secret = /key|token|secret|pass|auth|cred/i;
   return [`${name}: ${JSON.stringify([command, ...args])}`, ...Object.entries(env).map(([key, value]) => `    ${key}=${secret.test(key) ? '(hidden)' : value}`),
-    ...(inheritEnv.length ? [`    Also given this computer's: ${inheritEnv.join(', ')}`] : [])].join('\n');
+    ...(inheritEnv.length ? [`    Also given this computer's: ${inheritEnv.map((key) => (isSecret(key) ? `${key} (looks like a secret)` : key)).join(', ')}`] : [])].join('\n');
 }
 
 // Files that run something when they are opened.
@@ -364,10 +368,16 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
   state.chatServers ??= state.servers;
   const LISTS = { code: 'servers', chat: 'chatServers', claude: 'claudeServers' };
   if (!MODES.includes(state.mode)) state.mode = DEFAULT_MODE;
+  state.passEnv = nameList(state.passEnv);
+  state.claudeEnv = state.claudeEnv === true;
+  share(state.passEnv);
   // Chat and Code each keep their own; Chat starts with what there was.
   if (!MODES.includes(state.chatMode)) state.chatMode = state.mode;
   // Which of the two a tool is running for.
   const view = new AsyncLocalStorage();
+  const asker = new AsyncLocalStorage(); // and for which chat
+  const owned = () => (asker.getStore() ? { chat: asker.getStore() } : {});
+  const group = () => (asker.getStore() ? `agent:${asker.getStore()}` : 'agent');
   const mode = () => state[view.getStore() === 'chat' ? 'chatMode' : 'mode'];
   const clients = new Map();
   const save = () => jsonFile.save(file, state);
@@ -395,7 +405,7 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
   async function need(scope, isInside, details) {
     const rule = decide(mode(), scope, isInside);
     if (rule === 'deny') throw new Error('Tools are read only. Nothing can be changed.');
-    if (rule === 'ask' && !await ask(details)) throw new Error('The user did not allow this.');
+    if (rule === 'ask' && !await ask({ ...details, ...owned() })) throw new Error('The user did not allow this.');
   }
   // Read only looks anywhere and changes nothing; other modes ask outside the workspace.
   const look = (inside, details) => need('read', inside, details);
@@ -493,10 +503,10 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       const [program, given] = shellCommand(text);
       const shownArgs = given.map((item) => item.replace(WIDE, ''));
       await need(graded.reason === 'Deletes files or data' ? 'delete' : 'exec', true, { title: 'Run a command', risk: shown,
-        text: `${text}\n\nRuns: ${JSON.stringify([program, ...shownArgs])}\nIn: ${full}` });
+        text: `${text}\n\nRuns: ${JSON.stringify([program, ...shownArgs])}\nIn: ${full}\n${envSummary()}` });
       made.undo = snapshot(backups, targets);
       const unkept = targets.length && canCopy(targets) && !made.undo ? '\n[No copy could be kept, so this cannot be undone.]' : '';
-      const result = await shell(text, full);
+      const result = await shell(text, full, group());
       return `Exit code ${result.code}\n${result.output}${unkept}`;
     },
     async open({ target }, made) {
@@ -527,14 +537,14 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       if (!/^[\w .+-]{1,60}$/.test(text)) throw new Error('Give an app name, a web address or a file.');
       await need('exec', true, { title: 'Open an app', text });
       if (process.platform === 'win32') {
-        const result = await exec(...shellCommand('Start-Process -FilePath $env:OMNI_APP -ErrorAction Stop'), { env: childEnv({ OMNI_APP: text }), stdio: 'ignore' });
+        const result = await exec(...shellCommand('Start-Process -FilePath $env:OMNI_APP -ErrorAction Stop'), { env: commandEnv({ OMNI_APP: text }), stdio: 'ignore' });
         if (result.code !== 0) throw new Error(`Could not open ${text}.`);
       } else if (process.platform === 'darwin') {
         const result = await exec('/usr/bin/open', ['-a', text]);
         if (result.code !== 0) throw new Error(result.output || `Could not open ${text}.`);
       } else {
         await new Promise((resolve, reject) => {
-          const child = spawn(text, [], { env: childEnv(), detached: true, stdio: 'ignore' });
+          const child = spawn(text, [], { env: commandEnv(), detached: true, stdio: 'ignore' });
           child.once('error', reject);
           child.once('spawn', () => { child.unref(); resolve(); });
         });
@@ -604,6 +614,22 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
         }
       }
     }
+    // Letting a secret through is asked about; taking one back is not.
+    if (change.passEnv !== undefined) {
+      const names = nameList(change.passEnv);
+      const secrets = names.filter((name) => isSecret(name) && !state.passEnv.includes(name));
+      if (!secrets.length || await ask({ title: 'Let commands see secrets?', text: `${secrets.join('\n')}\n\nEvery command and program run from Chat, Code and Claude Code will be able to read these.`,
+        risk: { level: 'high', reason: 'These look like passwords or keys' } })) {
+        state.passEnv = names;
+        share(names);
+        // A shell already waiting still has the old list.
+        dropShell();
+      }
+    }
+    if (typeof change.claudeEnv === 'boolean' && change.claudeEnv !== state.claudeEnv) {
+      if (!change.claudeEnv || await ask({ title: 'Give Claude Code your sign-in variables?', text: 'Claude Code and the commands it runs will see this computer\'s Anthropic, AWS, Azure and Google keys and tokens.',
+        risk: { level: 'high', reason: 'Passwords and keys' } })) state.claudeEnv = change.claudeEnv;
+    }
     if (typeof change.workspace === 'string') state.workspace = change.workspace;
     save();
     return info();
@@ -612,7 +638,8 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
   const cancel = () => stopAll('agent');
 
   const within = (action, at) => (...args) => view.run(args[at], action, ...args);
-  return { info, set, list: within(list, 0), call: within(call, 2), close, cancel, undo, warm: (kind = 'code') => view.run(kind, warm, kind) };
+  const callFor = (name, args, kind, chat) => asker.run(chat || '', within(call, 2), name, args, kind);
+  return { info, set, list: within(list, 0), call: callFor, close, cancel, undo, warm: (kind = 'code') => view.run(kind, warm, kind) };
 }
 
 module.exports = { startsProgram, exec, stopAll, createAgent, wipesDrive, risk, deleteRisk, publicUrl, parseServers, snapshot, restore, doomed, MODES };

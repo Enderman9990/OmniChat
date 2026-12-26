@@ -78,6 +78,19 @@ async function processes() {
   }
 }
 
+function variables() {
+  const { childEnv, commandEnv, share, envSummary, isSecret, nameList } = security;
+  const host = { PATH: '/bin', MY_PROJECT_PATH: '/p', GH_TOKEN: 't', AWS_REGION: 'r', DATABASE_URL: 'd', PGPASSWORD: 'w', GOOGLE_APPLICATION_CREDENTIALS: 'g', DOCKER_HOST: 'h' };
+  ok(['GH_TOKEN', 'AWS_REGION', 'DATABASE_URL', 'PGPASSWORD', 'GOOGLE_APPLICATION_CREDENTIALS', 'DOCKER_HOST', 'NPM_TOKEN', 'OPENAI_API_KEY', 'CLIENT_SECRET'].every(isSecret) && !['MY_PROJECT_PATH', 'PATH', 'XAUTHORITY'].some(isSecret), 'secret-looking names are recognised');
+  ok(!commandEnv({}, host).MY_PROJECT_PATH, 'a variable of your own is not passed until listed');
+  share(nameList('MY_PROJECT_PATH, not a-name'));
+  const env = commandEnv({}, host);
+  ok(env.MY_PROJECT_PATH === '/p' && Object.keys(env).length === 2 && !childEnv({}, [], host).MY_PROJECT_PATH, 'a listed one reaches commands, and nothing else does');
+  const said = envSummary(undefined, host);
+  ok(said.includes('MY_PROJECT_PATH') && said.includes('GH_TOKEN') && !said.includes('/p\n'), 'the question names what is passed and what is kept, never the values');
+  share([]);
+}
+
 function scopes() {
   const { decide, RUNS_BY_ITSELF, validArgs } = security;
   ok(decide('review', 'write') === 'ask' && decide('auto', 'write', true) === 'allow' && decide('auto', 'write', false) === 'ask' && decide('auto', 'delete') === 'ask' && decide('auto', 'exec') === 'ask', 'write, delete and run are asked about separately');
@@ -113,6 +126,30 @@ function child() {
   return made;
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Two chats each have a reply of their own, and stopping one leaves the other.
+async function chatsApart() {
+  const home = path.join(temp, 'two');
+  fs.mkdirSync(home, { recursive: true });
+  const env = { PATH: '', Path: '', APPDATA: path.join(temp, 'two-roaming'), LOCALAPPDATA: path.join(temp, 'two-local'), XDG_CONFIG_HOME: path.join(temp, 'two-cfg') };
+  const installed = process.platform === 'win32' ? path.join(env.APPDATA, 'npm/node_modules/@anthropic-ai/claude-code/cli.js') : path.join(home, '.local/bin/claude');
+  fs.mkdirSync(path.dirname(installed), { recursive: true });
+  fs.writeFileSync(installed, '', { mode: 0o755 });
+  const made = [];
+  const code = load('claude-code/index.js').createClaudeCode({ home, env, start: () => made[made.push(child()) - 1] });
+  const ended = [];
+  const send = (chat) => code.send({ cwd: home, chat, prompt: 'go' }, { event: () => {}, ask: async () => false }).then((result) => { ended.push(chat); return result; });
+  const first = send('a');
+  const second = send('b');
+  await wait(50);
+  ok(made.length === 2 && !(await send('a')).ok, 'two chats run at once, one reply in each');
+  ended.length = 0;
+  code.stop('a');
+  ok((await first).stopped && ended.join() === 'a', 'stopping one leaves the other');
+  made[1].say({ type: 'result', is_error: false });
+  ok((await second).ok, 'which ends when Claude Code says so');
+  code.stop();
+}
 
 async function claude() {
   const home = path.join(temp, 'home');
@@ -150,7 +187,9 @@ async function claude() {
     links();
     places();
     await processes();
+    variables();
     scopes();
+    await chatsApart();
     channels();
     keys();
     await claude();

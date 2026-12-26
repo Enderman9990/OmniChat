@@ -20,11 +20,25 @@ function externalUrl(value) {
   }
 }
 
-// What a program needs in order to run at all. Everything else in the app's own
-// environment, keys and tokens included, stays here.
+// Variables are passed on in layers: what a program needs to run at all, then
+// the names the user listed. Anything that looks like a credential stays here
+// unless the user listed it and said yes to that. This limits what is inherited
+// only: a program can still read sign-ins saved in files, such as ~/.aws or
+// ~/.config/gh.
 const BASE_ENV = new Set(('PATH PATHEXT SYSTEMROOT SYSTEMDRIVE WINDIR COMSPEC TEMP TMP TMPDIR HOME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 '
   + 'COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) COMMONPROGRAMW6432 ALLUSERSPROFILE PUBLIC COMPUTERNAME USERDOMAIN USERNAME USER LOGNAME SHELL LANG LANGUAGE TZ TERM DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS '
   + 'NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE PROCESSOR_IDENTIFIER OS PSMODULEPATH HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY NODE_EXTRA_CA_CERTS SSL_CERT_FILE SSL_CERT_DIR JAVA_HOME GOPATH GOROOT CARGO_HOME RUSTUP_HOME DOTNET_ROOT ANDROID_HOME NVM_DIR NVM_HOME NVM_SYMLINK').split(' '));
+
+const SECRET = /TOKEN|SECRET|PASS|CREDENTIAL|(^|_)(API_?)?KEYS?($|_)|APIKEY|_AUTH($|_)|^(AWS|AZURE|DOCKER)_|^DATABASE_URL$|CONNECTION_?STRING/i;
+const isSecret = (name) => !BASE_ENV.has(String(name).toUpperCase()) && SECRET.test(String(name));
+
+// The names the user lets commands and code see, in Chat, Code and Claude Code
+// alike. Secret-looking ones are here only after a yes (see agent.set).
+let shared = [];
+const share = (names) => { shared = [...names]; };
+const sharedNames = () => [...shared];
+const nameList = (value) => [...new Set((Array.isArray(value) ? value : String(value || '').split(/[\s,;]+/))
+  .filter((name) => /^[A-Za-z_][\w()]{0,127}$/.test(name)))].slice(0, 100);
 
 /**
  * @param {object} [extra] set for this one process
@@ -38,6 +52,19 @@ function childEnv(extra = {}, allow = [], source = process.env) {
     if (BASE_ENV.has(upper) || /^(LC|XDG)_/.test(upper) || wanted.has(upper)) env[name] = value;
   }
   return { ...env, ...extra };
+}
+// For commands and code: the base plus the user's list.
+const commandEnv = (extra, source = process.env) => childEnv(extra, shared, source);
+
+// Names only, for the question the user answers. Values are never shown.
+function envSummary(allow = shared, source = process.env) {
+  const wanted = new Set(allow.map((name) => String(name).toUpperCase()));
+  const names = Object.keys(source);
+  const passed = names.filter((name) => wanted.has(name.toUpperCase()));
+  const kept = names.filter((name) => isSecret(name) && !wanted.has(name.toUpperCase()));
+  const some = (list) => `${list.slice(0, 8).join(', ')}${list.length > 8 ? ` and ${list.length - 8} more` : ''}`;
+  return [passed.length ? `Variables passed on from your list: ${some(passed)}` : 'No variables from your list are passed on.',
+    kept.length ? `Secrets kept from it: ${some(kept)}` : ''].filter(Boolean).join('\n');
 }
 
 // One argument for a .cmd file, which only cmd.exe can start. A quote or a
@@ -98,13 +125,13 @@ const CHANNELS = {
   'spotify:state': '', 'spotify:control': 's n?', 'spotify:cover': '', 'spotify:listen': '',
   'keyring:status': '', 'keyring:install': '', 'auth:browser': '',
   'ollama:status': '', 'ollama:start': '', 'ollama:cancel': '', 'ollama:setup': '', 'ollama:library': '',
-  'agent:info': '', 'agent:list': 's?', 'agent:call': 's o? s?', 'agent:cancel': '', 'agent:undo': 's', 'agent:set': 'o', 'agent:workspace': '',
+  'agent:info': '', 'agent:list': 's?', 'agent:call': 's o? s? s?', 'agent:cancel': 's?', 'agent:undo': 's', 'agent:set': 'o', 'agent:workspace': '',
   'files:use': 's?', 'files:list': '', 'files:read': 's', 'files:write': 's s x?', 'files:editors': '', 'files:open': 's a?',
   'code:run': 'o', 'code:external': 'o', 'code:download': 's', 'code:stop': '', 'code:input': 's', 'code:end': '',
   'update:check': '', 'update:install': '',
   'claude:status': 'b?', 'claude:chats': '', 'claude:read': 's', 'claude:folder': '', 'claude:workspace': '', 'claude:warm': 'o', 'claude:aside': 'o s a?',
   'claude:usage': '', 'claude:terminal': 'o s', 'claude:file': 's s', 'claude:reveal': 's s', 'claude:open': 's s', 'claude:made': 's n', 'claude:save': 'o',
-  'claude:send': 'o', 'claude:stop': '', 'claude:login': ''
+  'claude:send': 'o', 'claude:stop': 's?', 'claude:login': ''
 };
 const TYPES = {
   s: (v) => typeof v === 'string' && v.length <= 32 * 1024 * 1024,
@@ -121,4 +148,4 @@ function validArgs(channel, args) {
   return shape.every((type, i) => (args[i] === undefined || args[i] === null ? type.endsWith('?') : TYPES[type[0]](args[i])));
 }
 
-module.exports = { externalUrl, childEnv, launch, cmdArgument, decide, SCOPES, RUNS_BY_ITSELF, CHANNELS, validArgs };
+module.exports = { externalUrl, childEnv, commandEnv, envSummary, isSecret, share, sharedNames, nameList, launch, cmdArgument, decide, SCOPES, RUNS_BY_ITSELF, CHANNELS, validArgs };

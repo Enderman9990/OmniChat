@@ -53,7 +53,7 @@ contextBridge.exposeInMainWorld('omni', {
     folder: () => ipcRenderer.invoke('claude:folder'),
     workspace: () => ipcRenderer.invoke('claude:workspace'),
     send: (options) => ipcRenderer.invoke('claude:send', options),
-    stop: () => ipcRenderer.invoke('claude:stop'),
+    stop: (chat) => ipcRenderer.invoke('claude:stop', chat),
     warm: (options) => ipcRenderer.invoke('claude:warm', options),
     usage: () => ipcRenderer.invoke('claude:usage'),
     terminal: (options, command) => ipcRenderer.invoke('claude:terminal', options, command),
@@ -69,8 +69,8 @@ contextBridge.exposeInMainWorld('omni', {
   agent: {
     info: () => ipcRenderer.invoke('agent:info'),
     list: (kind) => ipcRenderer.invoke('agent:list', kind),
-    call: (name, args, kind) => ipcRenderer.invoke('agent:call', name, args, kind),
-    cancel: () => ipcRenderer.invoke('agent:cancel'),
+    call: (name, args, kind, chat) => ipcRenderer.invoke('agent:call', name, args, kind, chat),
+    cancel: (chat) => ipcRenderer.invoke('agent:cancel', chat),
     undo: (id) => ipcRenderer.invoke('agent:undo', id),
     set: (change) => ipcRenderer.invoke('agent:set', change),
     pickWorkspace: () => ipcRenderer.invoke('agent:workspace')

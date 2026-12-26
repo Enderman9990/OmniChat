@@ -95,7 +95,7 @@ async function toolsFor(turn, only) {
 async function prepare(chat, reply, entry, signal, only) {
   const asked = promptBefore(chat, reply);
   const turn = {
-    chat, reply, entry, signal, asked, only,
+    chat, reply, entry, signal, asked, only, brand: document.body.dataset.brand,
     kind: traits(entry.provider),
     messages: historyFor(chat, reply, entry),
     step: 0,
@@ -254,9 +254,9 @@ async function runCall(turn, part, call, shown) {
   const refused = refusal(turn, part, call);
   if (refused) return { ok: false, output: refused };
   try {
-    return await unlessStopped(window.omni.agent.call(call.name, call.args, document.body.dataset.brand), turn.signal);
+    return await unlessStopped(window.omni.agent.call(call.name, call.args, turn.brand, turn.chat.id), turn.signal);
   } catch (error) {
-    if (turn.signal.aborted) window.omni.agent.cancel(); // ends the command itself too
+    if (turn.signal.aborted) window.omni.agent.cancel(turn.chat.id); // ends this chat's command too
     Object.assign(shown, { ok: false, output: 'Stopped' });
     throw error;
   }

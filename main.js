@@ -471,10 +471,12 @@ handleWindowControl('app:close-answer', (win, choice) => {
 });
 
 // A code file a tool wants to write is shown in the app, with Apply or Decline.
+// One at a time: another chat's waits its turn rather than declining this one.
 let proposal = null;
-function propose(details) {
-  return new Promise((resolve) => {
-    proposal?.answer(false);
+let proposing = Promise.resolve();
+function propose(details, owner) {
+  const next = proposing.then(() => new Promise((resolve) => {
+    if (!mainWindow) return resolve(false);
     const id = crypto.randomUUID();
     const answer = (yes) => {
       if (proposal?.id !== id) return;
@@ -482,15 +484,20 @@ function propose(details) {
       mainWindow?.webContents.send('file:done');
       resolve(yes);
     };
-    proposal = { id, answer };
+    proposal = { id, answer, owner };
     mainWindow.webContents.send('file:propose', { id, ...details.code });
-  });
+  }));
+  proposing = next.catch(() => {});
+  return next;
 }
 handleWindowControl('file:answer', (_win, id, yes) => {
   if (proposal?.id === id) proposal.answer(yes === true);
 });
 // Anything else is asked in its own window, as is everything while the app is out of sight.
-const askForTool = (details) => (details.code && mainWindow?.isVisible() && !mainWindow.isMinimized() ? propose(details) : askUser(details));
+const askForTool = ({ chat, ...details }) => {
+  const owner = chat ? `agent:${chat}` : 'agent';
+  return details.code && mainWindow?.isVisible() && !mainWindow.isMinimized() ? propose(details, owner) : askUser(details, owner);
+};
 handleWindowControl('app:version', () => app.getVersion());
 handleWindowControl('spotify:state', () => spotify.state());
 handleWindowControl('spotify:control', (_win, action, seconds) => spotify.control(String(action), seconds));
@@ -590,12 +597,14 @@ let asking = Promise.resolve();
 let askWindow = null;
 // Bumped by Stop, so questions still waiting their turn are dropped. Chat tools
 // and Canvas code are stopped separately.
-const stops = { agent: 0, code: 0, claude: 0 };
+const stops = {};
 let askOwner = null;
 function stop(owner) {
-  stops[owner] += 1;
-  if (owner === 'agent') proposal?.answer(false);
-  if (askOwner === owner) askWindow?.close();
+  stops[owner] = (stops[owner] || 0) + 1;
+  // 'agent' and 'claude' also cover each chat's own, such as 'claude:<chat>'.
+  const covers = (other) => !!other && (other === owner || other.startsWith(`${owner}:`));
+  if (covers(proposal?.owner)) proposal.answer(false);
+  if (covers(askOwner)) askWindow?.close();
   stopAll(owner);
 }
 // Values come from the page, so only plain colours and numbers are accepted.
@@ -618,11 +627,13 @@ function raiseAsk() {
 }
 
 function askUser(details, owner = 'agent') {
-  const asked = stops[owner];
+  // Stopped since it was asked: by its own chat, or everything of its kind.
+  const count = () => `${stops[owner] || 0}.${stops[owner.split(':')[0]] || 0}`;
+  const asked = count();
   // An unanswered question holds up this one, so it is brought back into view.
   raiseAsk();
   const next = asking.then(() => appTheme()).then((theme) => new Promise((resolve) => {
-    if (!mainWindow || asked !== stops[owner]) return resolve(false);
+    if (!mainWindow || asked !== count()) return resolve(false);
     // Over the app, not on the main screen while the app is on another.
     const over = mainWindow.getBounds();
     // At the app's own scale, and never larger than the screen it opens on.
@@ -724,7 +735,7 @@ handleWindowControl('files:open', inWorkspace((root, editor, files) => {
   return {};
 }));
 handleWindowControl('agent:list', (_win, kind) => getAgent().list(String(kind || 'code')));
-handleWindowControl('agent:call', (_win, name, args, kind) => getAgent().call(String(name), args, String(kind || 'code')));
+handleWindowControl('agent:call', (_win, name, args, kind, chat) => getAgent().call(String(name), args, String(kind || 'code'), String(chat || '')));
 // Running code from the Canvas. The page cannot run anything by itself: unless
 // tools are on Full access, each new piece of code is shown for a yes first.
 let runner = null;
@@ -740,7 +751,7 @@ async function refusal(lang, code, kind) {
   if (state.missing) return state;
   const key = createHash('sha256').update(`${lang}\n${code}`).digest('hex');
   if ((await getAgent().info())[kind === 'chat' ? 'chatMode' : 'mode'] !== 'full' && !allowedCode.has(key)) {
-    if (!await askUser({ title: 'Run this code', text: code, risk: { level: 'medium', reason: 'Runs on your computer, not in a sandbox' } }, 'code')) return asked === stops.code ? { ok: false, output: 'Not run.' } : stopped;
+    if (!await askUser({ title: 'Run this code', text: `${code}\n\n${security.envSummary()}`, risk: { level: 'medium', reason: 'Runs on your computer, not in a sandbox' } }, 'code')) return asked === stops.code ? { ok: false, output: 'Not run.' } : stopped;
     allowedCode.add(key);
   }
   return asked !== stops.code ? stopped : null;
@@ -750,6 +761,7 @@ async function refusal(lang, code, kind) {
 handleWindowControl('code:external', async (_win, request) => {
   const lang = String(request?.lang);
   const code = String(request?.code);
+  getAgent(); // the list of variables code may see is loaded with its settings
   const refused = await refusal(lang, code, request?.kind);
   if (refused) return refused;
   const result = await getRunner().external(lang, code);
@@ -760,7 +772,7 @@ handleWindowControl('code:external', async (_win, request) => {
 
 // Claude Code, the tool installed on this computer, driven from the Code section.
 let claudeCode = null;
-const getClaude = () => (claudeCode ||= createClaudeCode());
+const getClaude = () => (claudeCode ||= createClaudeCode({ profile: () => getAgent().info().claudeEnv }));
 const claudeFolders = new Set(); // folders picked here, besides those chats ran in
 let fullAccessAllowed = false;
 handleWindowControl('claude:status', (_win, again) => getClaude().status(again === true));
@@ -936,14 +948,17 @@ handleWindowControl('claude:save', (_win, request) => {
 handleWindowControl('claude:send', async (win, request) => {
   const options = cleanOptions(request);
   if (!knownFolder(options.cwd)) return { ok: false, error: 'Choose the folder for this chat first.' };
-  const asked = stops.claude;
+  const chat = String(options.chat || '');
+  const owner = `claude:${chat}`;
+  const count = () => `${stops[owner] || 0}.${stops.claude || 0}`;
+  const asked = count();
   if (options.mode === 'bypassPermissions' && !fullAccessAllowed) {
-    fullAccessAllowed = await askUser({ title: 'Give Claude Code full access?', text: options.cwd, risk: { level: 'high', reason: 'It will change files and run commands without asking' } }, 'claude');
+    fullAccessAllowed = await askUser({ title: 'Give Claude Code full access?', text: options.cwd, risk: { level: 'high', reason: 'It will change files and run commands without asking' } }, owner);
     if (!fullAccessAllowed) return { ok: false, error: 'Full access was not given.' };
   }
-  if (asked !== stops.claude) return { ok: false, stopped: true };
+  if (asked !== count()) return { ok: false, stopped: true };
   return getClaude().send(options, {
-    event: (event) => { if (!win.isDestroyed()) win.webContents.send('claude:event', event); },
+    event: (event) => { if (!win.isDestroyed()) win.webContents.send('claude:event', { ...event, chat }); },
     ask: (tool, input) => {
       const command = typeof input.command === 'string' ? input.command : '';
       // A change is asked about as the lines it takes out and puts in.
@@ -955,14 +970,15 @@ handleWindowControl('claude:send', async (win, request) => {
       try {
         where = typeof aimed === 'string' ? `Path: ${canonical(path.resolve(options.cwd, aimed))}` : command ? `In: ${canonical(options.cwd)}` : input.url ? `Goes to: ${input.url}` : '';
       } catch { where = `Path: ${aimed}`; }
-      return askUser({ title: `Claude Code wants to use ${tool}`, text: [command || change || JSON.stringify(input, null, 2), where].filter(Boolean).join('\n\n').slice(0, 20000),
-        risk: command ? risk(command) : { level: 'medium', reason: 'Changes or reads something on this computer' } }, 'claude');
+      const passed = command ? security.envSummary() + (getAgent().info().claudeEnv ? '\nIts own sign-in variables are passed on too.' : '') : '';
+      return askUser({ title: `Claude Code wants to use ${tool}`, text: [command || change || JSON.stringify(input, null, 2), where, passed].filter(Boolean).join('\n\n').slice(0, 20000),
+        risk: command ? risk(command) : { level: 'medium', reason: 'Changes or reads something on this computer' } }, owner);
     }
   });
 });
-handleWindowControl('claude:stop', () => {
-  stop('claude');
-  getClaude().stop();
+handleWindowControl('claude:stop', (_win, chat) => {
+  stop(typeof chat === 'string' ? `claude:${chat}` : 'claude');
+  getClaude().stop(typeof chat === 'string' ? chat : undefined);
 });
 handleWindowControl('claude:login', () => (getClaude().login() ? '' : 'Claude Code was not found on this computer.'));
 
@@ -1017,8 +1033,8 @@ handleWindowControl('code:download', async (_win, lang) => {
 handleWindowControl('code:stop', () => stop('code'));
 
 // Stop: the open question is answered no and running commands are ended.
-handleWindowControl('agent:cancel', () => {
-  stop('agent');
+handleWindowControl('agent:cancel', (_win, chat) => {
+  stop(chat ? `agent:${chat}` : 'agent');
 });
 handleWindowControl('agent:set', async (_win, change) => {
   try {

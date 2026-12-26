@@ -150,7 +150,11 @@ function renderRules(state) {
   const rest = claude ? '' : `<div class="tool-card spot"><strong><i class="ph-fill ph-folder-open"></i>Workspace</strong><span>${escapeHtml(state.workspace)}</span>
       <button type="button" class="btn" data-workspace><i class="ph ph-folder-open"></i> Choose folder</button></div>`;
   $('#mcpRules').innerHTML = `<div class="tool-card spot"><strong><i class="ph-fill ph-shield-check"></i>Permissions</strong>${choices}
-      ${claude ? '' : '<span>Deleting is allowed except in Read only. Formatting a drive is always refused.</span>'}</div>${rest}`;
+      ${claude ? '' : '<span>Deleting is allowed except in Read only. Formatting a drive is always refused.</span>'}</div>${rest}
+    <div class="tool-card spot"><strong><i class="ph-fill ph-key"></i>Variables</strong>
+      <label class="pick">Variables commands and code may see<input type="text" id="passEnv" spellcheck="false" placeholder="MY_PROJECT_PATH" value="${escapeHtml((state.passEnv || []).join(', '))}"></label>
+      ${claude ? `<label class="check"><input type="checkbox" id="claudeEnv" ${state.claudeEnv ? 'checked' : ''}>Give Claude Code my Anthropic, AWS, Azure and Google sign-in variables</label>` : ''}
+      <span>Keys and passwords are kept from commands unless listed here. This stops them being handed down only: a command can still read sign-ins saved in files, such as ~/.aws or ~/.config/gh.</span></div>`;
 }
 
 async function changeAgent(change) {
@@ -215,6 +219,10 @@ function initMcp() {
     const mode = event.target.closest('[data-mode]');
     if (mode) chooseMode(mode.dataset.mode);
     else if (event.target.closest('[data-workspace]')) changeAgent();
+  });
+  $('#mcpRules').addEventListener('change', (event) => {
+    if (event.target.id === 'passEnv') changeAgent({ passEnv: event.target.value });
+    if (event.target.id === 'claudeEnv') changeAgent({ claudeEnv: event.target.checked });
   });
   $('#mcpClose').addEventListener('click', close);
   $('#mcpOverlay').addEventListener('pointerdown', (event) => { if (event.target === event.currentTarget) close(); });

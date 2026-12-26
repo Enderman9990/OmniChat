@@ -318,7 +318,9 @@ OmniChat/
 - With a local model, your messages stay on your computer. Web search and other tools still use the internet if the model calls them.
 - The app's page never holds your API keys, only a stand-in: the real key is added as a request leaves, and only to that provider.
 - API keys are **encrypted** with Windows DPAPI, the macOS Keychain or the Linux keyring, and are only ever added to a request by the main process. On Linux without a keyring a key is held in memory until you close the app and is never written as plain text (a plain key an earlier version wrote there is encrypted as soon as a keyring exists)
-- Commands, tools and MCP servers get only the settings they need to run, not this computer's environment. To give an MCP server a variable, add `"inheritEnv": ["NAME"]` to it
+- **Claude Code chats run side by side:** one reply in each, and a reply ends when Claude Code says it has. Stop ends only the chat on show
+- **Variables:** commands, code, MCP servers and Claude Code get what they need to run, and keys, tokens and passwords are kept from them. To pass others on, list their names under MCP, Variables (commands, code and Claude Code) or add `"inheritEnv": ["NAME"]` to an MCP server; a secret-looking name needs a yes. Claude Code's sign-in variables are passed only if you turn that on
+- **What this does not do:** it limits inherited variables only. A command can still read sign-ins saved on disk, such as `~/.aws` or `~/.config/gh`, and reach files outside the workspace once you allow it. It is not a sandbox
 - Approval windows show the command as it will be started, the resolved path or the address. Links and junctions are followed before a folder check, and network paths are not opened by tools
 - Prompts and attachments are sent to the provider that serves the selected model.
 - Reply costs are estimates from text length and list prices, not Puter's billing.
