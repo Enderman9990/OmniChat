@@ -313,6 +313,8 @@ async function ui(win) {
   check('a block of code can be saved as a file', fs.existsSync(path.join(work, 'snippet.py')) && fs.readFileSync(path.join(work, 'snippet.py'), 'utf8') === 'print(1)' || await js(`return $('#ccPane').innerText`));
   await js(`$('.cc-tab.active .cc-tab-close').click(); await wait(600);`);
   const side = () => js(`return [$('#sidebar').getBoundingClientRect().width, $('.main').getBoundingClientRect().width]`);
+  // On a small screen the side pane would give up the width first, so it is put away.
+  await js(`$('#ccPane').classList.remove('open'); $('#sidebar').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
   const narrow = await side();
   const grip = await js(`$('#keyringOverlay').classList.remove('open'); const r = $('#sideResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 300) }`);
   win.webContents.debugger.attach();
@@ -322,11 +324,14 @@ async function ui(win) {
   await pull('mouseReleased', grip.x + 90, 0);
   win.webContents.debugger.detach();
   await wait(700);
+  await js(`$('#sidebar').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
   const wide = await side();
   check('dragging the sidebar wider leaves the chat less room', wide[0] > narrow[0] + 60 && wide[1] < narrow[1] - 40 || [narrow, wide]);
   await shot('claude-edit');
   await js(`$('#sideResize').dispatchEvent(new MouseEvent('dblclick')); $('#sidebar').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
+  const back = () => js(`$('#ccPane').classList.add('open'); $('#sidebar').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
   check('a double click puts it back', Math.abs((await side())[0] - narrow[0]) <= 2 || await side());
+  await back();
   check('the text box stays inside the window beside the pane', await js(`const r = $('#cc .dock').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= $('#ccPane').getBoundingClientRect().left + 1 || [r.bottom, innerHeight, r.right]`));
   await shot('claude-btw');
   await js(`$('.cc-tab.active .cc-tab-close').click(); await wait(600);`);
@@ -334,10 +339,14 @@ async function ui(win) {
   await js(`$('.cc-tab-close').click(); await wait(800);`);
   check('closing the last one closes the pane', await js(`return !$('#ccPane').classList.contains('open')`));
   await js(`$('#ccAsideClose').click();`);
+  // A build machine may have animations switched off; this check is about them.
+  win.webContents.debugger.attach();
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   check('closing eases out, then it is gone', await js(`const card = $('#ccAside'); getComputedStyle(card).opacity;
     const moving = card.getAnimations().map((x) => x.transitionProperty);
     card.getAnimations().forEach((x) => x.finish());
     return ['opacity', 'translate', 'display'].every((name) => moving.includes(name)) && getComputedStyle(card).display === 'none' || [moving, getComputedStyle(card).display]`));
+  win.webContents.debugger.detach();
   await js(`const data = new DataTransfer(); data.items.add(new File(['a note'], 'note.txt', { type: 'text/plain' })); $('#cc').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true })); await wait(400);`);
   check('a dropped file is attached', await js(`return $('#ccFiles').innerText.includes('note.txt') || $('#ccFiles').innerHTML`));
   await type('read it'); await key('Enter'); await wait(1500); await idle();
