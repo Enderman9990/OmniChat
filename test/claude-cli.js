@@ -46,6 +46,16 @@ const model = http.createServer((req, res) => {
 const clean = { ...process.env, CLAUDE_CONFIG_DIR: path.join(T, 'config'), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
 for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL']) delete clean[name];
 
+// Printed only when no terminal command is found, to see how this copy differs.
+async function explain(code, status, env) {
+  const platform = require(`../claude-code/${{ win32: 'windows', darwin: 'mac' }[process.platform] || 'linux'}`);
+  const file = platform.cliPlaces({ home: os.homedir(), env, platform: process.platform }).find((item) => fs.existsSync(item));
+  console.log('INFO version', status.version, 'found', (await code.builtins()).length, 'file', file, file && fs.statSync(file).size);
+  if (!file) return;
+  const text = fs.readFileSync(fs.realpathSync(file), 'latin1');
+  for (const match of [...text.matchAll(/name:"(hooks|theme|rewind)"/g)].slice(0, 4)) console.log('INFO at', JSON.stringify(text.slice(match.index - 60, match.index + 60)));
+}
+
 async function chat() {
   const env = { ...clean, ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`, ANTHROPIC_API_KEY: 'test-only-key' };
   const code = createClaudeCode({ env });
@@ -55,6 +65,7 @@ async function chat() {
   check('it lists its slash commands', listed.some((c) => c.name === 'compact') || listed.slice(0, 3));
   const screen = listed.filter((c) => c.terminal).map((c) => c.name);
   check('the ones only its terminal has are read from the program itself', ['hooks', 'theme', 'rewind'].every((name) => listed.some((c) => c.name === name)) && screen.length > 20 || [listed.length, screen]);
+  if (!screen.length) await explain(code, status, env);
   const used = await code.usage();
   check('it says what plan and usage there is', Array.isArray(used?.limits) || used);
   const events = [], asked = [];
@@ -73,6 +84,7 @@ async function chat() {
   check('and reads back with its change', messages.some((m) => m.parts?.some((p) => p.tool?.lines.some(([sign, text]) => sign === '+' && text === 'ok'))) || messages);
   const again = await code.send({ ...options, id: allowed.id, mode: 'plan' }, hooks);
   check('a chat is continued under the same id', again.ok && again.id === allowed.id || again);
+  if (!again.ok) console.log('INFO events', JSON.stringify(events).slice(-1500));
   events.length = 0;
   const local = await code.send({ ...options, id: allowed.id, mode: 'plan', prompt: '/context' }, hooks);
   const follow = await code.aside({ ...options, id: allowed.id, mode: 'plan' }, 'and then?', [{ question: 'what did I ask', response: 'a file' }]);
