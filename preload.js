@@ -33,7 +33,8 @@ contextBridge.exposeInMainWorld('omni', {
   signInWithBrowser: () => ipcRenderer.invoke('auth:browser'),
   keys: {
     set: (name, value, base) => ipcRenderer.sendSync('keys:set', name, value, base),
-    export: () => ipcRenderer.invoke('keys:export')
+    // Written by the main process: readable keys never come to the page.
+    saveBackup: (text) => ipcRenderer.invoke('backup:save', text)
   },
   code: {
     run: (lang, code, kind) => ipcRenderer.invoke('code:run', { lang, code, kind }),
@@ -46,7 +47,7 @@ contextBridge.exposeInMainWorld('omni', {
     onProgress: (listener) => ipcRenderer.on('code:progress', (_event, text) => listener(text))
   },
   claude: {
-    status: () => ipcRenderer.invoke('claude:status'),
+    status: (again) => ipcRenderer.invoke('claude:status', again === true),
     chats: () => ipcRenderer.invoke('claude:chats'),
     read: (id) => ipcRenderer.invoke('claude:read', id),
     folder: () => ipcRenderer.invoke('claude:folder'),

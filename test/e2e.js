@@ -160,6 +160,26 @@ async function run(win) {
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'E',ctrlKey:true,shiftKey:true,bubbles:true}));await wait(200);`);
   check('Ctrl+Shift+E switches to code mode, and it is remembered', await js(`return $('[data-appmode="code"]').classList.contains('active') && !$('#filesBtn').hidden && Object.values(localStorage).some((v) => v.includes('"mode":"code"'))`) === true);
   check('tools default to asking', await js(`return $('#agentLabel').textContent==='Tools: Ask first' || $('#agentLabel').textContent`));
+  // Nothing in the title bar may cover its neighbour, with one model or two.
+  const sized = win.getBounds();
+  const zoom = wc.getZoomFactor();
+  const covered = [];
+  for (const arena of [false, true]) {
+    if (arena) await js(`$('#arenaBtn').click();`);
+    for (const width of [880, 1101, 1260, 1520]) {
+      win.setContentSize(width, 700);
+      await wait(400);
+      wc.setZoomFactor(1);
+      covered.push(...await js(`await wait(400); document.getAnimations().forEach((x)=>{try{x.finish()}catch{}});
+        const seen=$$('.titlebar button').filter((e)=>e.getClientRects().length && !e.closest('.model-menu')).map((e)=>[e.id||e.dataset.appmode, e.getBoundingClientRect()]);
+        return seen.flatMap(([a,r],i)=>seen.slice(i+1).filter(([,s])=>Math.min(r.right,s.right)-Math.max(r.left,s.left)>1).map(([b])=>innerWidth+' '+a+'/'+b));`));
+    }
+  }
+  await js(`$('#arenaBtn').click();`);
+  win.setBounds(sized);
+  wc.setZoomFactor(zoom);
+  await wait(600);
+  check('the title bar buttons never cover each other', covered.length === 0 || covered);
   await send('write a note');
   await wait(3500);
   const note = path.join(T, 'OmniChat Workspace', 'note.txt');

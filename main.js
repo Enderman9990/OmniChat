@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const updater = require('./updater');
 const shortcuts = require('./shortcuts');
 const { cleanOld } = require('./cleanup');
+const security = require('./security');
+const { canonical, inside, isNetwork } = require('./paths');
 const { createClaudeCode, toolView } = require('./claude-code');
 const { createAgent, stopAll, snapshot, risk, parseServers, startsProgram } = require('./agent');
 const { createRunner } = require('./runner');
@@ -229,6 +231,8 @@ function startServer() {
         };
         // Previewed HTML stays in an opaque origin even if opened directly.
         if (pathname === '/preview.html') headers['Content-Security-Policy'] = 'sandbox allow-scripts';
+        // Nothing may put the app inside a page of its own.
+        else if (pathname === '/') headers['Content-Security-Policy'] = "frame-ancestors 'none'";
         res.writeHead(200, headers).end(data);
       });
     });
@@ -252,8 +256,9 @@ function isPuterUrl(value) {
 }
 
 function openExternally(value) {
-  const url = parseUrl(value);
-  if (url && ['https:', 'http:', 'mailto:'].includes(url.protocol)) shell.openExternal(url.href);
+  const url = security.externalUrl(value);
+  if (url) shell.openExternal(url).catch((error) => console.warn(error.message));
+  return url;
 }
 
 const POPUP_OPTIONS = {
@@ -262,7 +267,7 @@ const POPUP_OPTIONS = {
   frame: true,
   autoHideMenuBar: true,
   backgroundColor: '#ffffff',
-  webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, webviewTag: false }
 };
 
 function attachContextMenu(win) {
@@ -286,6 +291,9 @@ function saveLogin() {
   session.defaultSession.cookies.flushStore().catch(() => {});
 }
 
+// No page in the app, popups included, may grow a <webview> of its own.
+app.on('web-contents-created', (_event, contents) => contents.on('will-attach-webview', (event) => event.preventDefault()));
+
 function createWindow() {
   // Sized to the screen the pointer is on, which may not be the main one.
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -304,7 +312,9 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      webSecurity: true,
+      webviewTag: false
     }
   });
 
@@ -323,6 +333,9 @@ function createWindow() {
       setTimeout(saveLogin, 1000);
     });
     child.setMenuBarVisibility(false);
+    child.webContents.on('will-navigate', (event, url) => {
+      if (parseUrl(url)?.protocol !== 'https:') event.preventDefault();
+    });
     // Sign-in providers may open a further popup from inside the Puter window.
     child.webContents.setWindowOpenHandler(({ url }) => {
       const parsed = parseUrl(url);
@@ -429,10 +442,13 @@ function allowListening() {
   });
 }
 
+// Only the app's own top frame, still on the app's own page, may ask for anything.
+const ownFrame = (frame) => !!mainWindow && frame === mainWindow.webContents.mainFrame && parseUrl(frame.url)?.origin === ORIGIN;
+
 function handleWindowControl(channel, action) {
+  if (!Object.hasOwn(security.CHANNELS, channel)) throw new Error(`Unlisted channel ${channel}`);
   ipcMain.handle(channel, (event, ...args) => {
-    // Only the app's own top frame may drive the window (not popups or previews).
-    if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) return null;
+    if (!ownFrame(event.senderFrame) || !security.validArgs(channel, args)) return null;
     return action(mainWindow, ...args);
   });
 }
@@ -498,11 +514,19 @@ handleWindowControl('keyring:install', () => new Promise((resolve) => {
   if (!run) return resolve(false);
   require('node:child_process').execFile(run[0], run.slice(1), { timeout: 600000, maxBuffer: 1 << 24 }, (error) => resolve(!error));
 }));
-// Readable keys leave only for a backup the user has just approved.
-handleWindowControl('keys:export', async () => (await askUser({
-  title: 'Put your API keys in the backup?', text: 'They are saved in the file as readable text. Anyone who has the file can use them.',
-  risk: { level: 'high', reason: 'Readable API keys' }
-}) ? getKeys().all() : null));
+// A backup that holds keys is written here, after a yes, so readable keys never
+// reach the page.
+handleWindowControl('backup:save', async (win, text) => {
+  if (!await askUser({ title: 'Put your API keys in the backup?', text: 'They are saved in the file as readable text. Anyone who has the file can use them.',
+    risk: { level: 'high', reason: 'Readable API keys' } })) return false;
+  const data = JSON.parse(text);
+  const settings = Object.fromEntries(Object.entries(data.settings || {}).filter(([, value]) => !String(value).startsWith('omni-key:')));
+  data.settings = { ...settings, ...getKeys().all() };
+  const picked = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), `omnichat-backup-${new Date().toISOString().slice(0, 10)}.json`), filters: [{ name: 'Backup', extensions: ['json'] }] });
+  if (picked.canceled) return false;
+  fs.writeFileSync(picked.filePath, JSON.stringify(data), { mode: 0o600 });
+  return true;
+});
 handleWindowControl('auth:browser', () => signInWithBrowser());
 
 let localModels = null;
@@ -540,7 +564,7 @@ handleWindowControl('app:notify', (win, title, body) => {
 let keys = null;
 const getKeys = () => (keys ||= createKeys({ file: path.join(app.getPath('userData'), 'keys.json') }));
 ipcMain.on('keys:set', (event, name, value, base) => {
-  const own = !!mainWindow && event.senderFrame === mainWindow.webContents.mainFrame;
+  const own = ownFrame(event.senderFrame) && typeof name === 'string' && typeof value === 'string';
   try {
     event.returnValue = own ? getKeys().set(String(name), String(value), String(base || '')) : null;
   } catch (error) {
@@ -613,7 +637,7 @@ function askUser(details, owner = 'agent') {
       ...(onScreen ? { parent: mainWindow, ...place } : {}),
       alwaysOnTop: true, ...size, title: 'OmniChat approval', icon: ICON,
       backgroundColor: '#090A0D', autoHideMenuBar: true, frame: false, minimizable: false, maximizable: false, show: false,
-      webPreferences: { preload: path.join(__dirname, 'approve-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+      webPreferences: { preload: path.join(__dirname, 'approve-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, webviewTag: false }
     });
     let allowed = false;
     askWindow = win;
@@ -646,7 +670,7 @@ function getAgent() {
     backups: path.join(app.getPath('userData'), 'replaced-files'),
     fetcher: guard(session.fromPartition('web-tools')),
     ask: askForTool,
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: async (url) => { if (!openExternally(url)) throw new Error('That address cannot be opened.'); },
     openPath: openFile
   });
   return agent;
@@ -739,7 +763,7 @@ let claudeCode = null;
 const getClaude = () => (claudeCode ||= createClaudeCode());
 const claudeFolders = new Set(); // folders picked here, besides those chats ran in
 let fullAccessAllowed = false;
-handleWindowControl('claude:status', () => getClaude().status());
+handleWindowControl('claude:status', (_win, again) => getClaude().status(again === true));
 handleWindowControl('claude:chats', () => getClaude().chats());
 handleWindowControl('claude:read', (_win, id) => getClaude().read(String(id)));
 // A new chat gets a folder of its own unless another is chosen. An empty one
@@ -800,19 +824,14 @@ handleWindowControl('claude:terminal', (_win, request, typed) => {
 });
 // Where a name leads within a chat's folders, links followed; null when outside.
 function inChat(cwd, name) {
-  const root = fs.realpathSync(cwd);
-  let there = path.resolve(root, String(name));
-  const missing = [];
-  // What is not there yet is kept as written; the rest is followed to its end.
-  const exists = (item) => { try { return !!fs.lstatSync(item); } catch { return false; } };
-  while (!exists(there) && path.dirname(there) !== there) {
-    missing.unshift(path.basename(there));
-    there = path.dirname(there);
-  }
-  const target = path.join(fs.realpathSync(there), ...missing);
-  for (const folder of [root, ...[...claudeFolders].map((item) => fs.realpathSync(item))]) {
-    const rest = path.relative(folder, target);
-    if (rest && !rest.startsWith('..') && !path.isAbsolute(rest)) return { root, target, rest };
+  const root = canonical(cwd);
+  const asked = path.resolve(root, String(name));
+  // A network address is not even looked up unless the chat's folder is on it.
+  if (isNetwork(asked) && inside(root, asked) === null) return null;
+  const target = canonical(asked);
+  for (const folder of [root, ...[...claudeFolders].map((item) => canonical(item))]) {
+    const rest = inside(folder, target);
+    if (rest) return { root, target, rest };
   }
   return null;
 }
@@ -827,7 +846,7 @@ const MEDIA = {
 // asking about one can hand this computer's sign-in to whoever runs it.
 function named(cwd, name) {
   const file = path.resolve(cwd, String(name));
-  return /^[\\/]{2}/.test(file) || !fs.existsSync(file) ? null : file;
+  return isNetwork(file) || !fs.existsSync(file) ? null : canonical(file);
 }
 // A file of a chat's folder, shown in the side panel. Anything that cannot be
 // shown there still says where it is.
@@ -930,7 +949,13 @@ handleWindowControl('claude:send', async (win, request) => {
       // A change is asked about as the lines it takes out and puts in.
       const view = toolView('', tool, input);
       const change = view.added || view.removed ? [view.target, ...view.lines.map(([sign, line]) => `${sign} ${line}`)].join('\n') : '';
-      return askUser({ title: `Claude Code wants to use ${tool}`, text: (command || change || JSON.stringify(input, null, 2)).slice(0, 20000),
+      // Where it really leads, so a link or a short name cannot hide the target.
+      const aimed = input.file_path || input.path || input.notebook_path;
+      let where = '';
+      try {
+        where = typeof aimed === 'string' ? `Path: ${canonical(path.resolve(options.cwd, aimed))}` : command ? `In: ${canonical(options.cwd)}` : input.url ? `Goes to: ${input.url}` : '';
+      } catch { where = `Path: ${aimed}`; }
+      return askUser({ title: `Claude Code wants to use ${tool}`, text: [command || change || JSON.stringify(input, null, 2), where].filter(Boolean).join('\n\n').slice(0, 20000),
         risk: command ? risk(command) : { level: 'medium', reason: 'Changes or reads something on this computer' } }, 'claude');
     }
   });
@@ -1053,6 +1078,8 @@ handleWindowControl('app:configure', (_win, options) => {
       hotkeyOk = globalShortcut.register(BACKUP_HOTKEY, toggleWindow) || hotkeyOk;
     }
   }
+  // Off unless the user turned it on.
+  if (options?.cleanOld === true) removeOldCopies().catch((error) => console.warn('Older copies stay', error.message));
   const askOk = options?.ask === true && globalShortcut.register(ASK_HOTKEY, askSelection);
   return { hotkeyOk, askOk };
 });
@@ -1068,19 +1095,20 @@ if (!app.requestSingleInstanceLock()) {
   app.on('activate', showWindow);
   app.on('before-quit', () => { quitting = true; });
 
-  // After an update, older copies of the app are deleted to free their space.
+  // If the user turned it on, older copies go to the Trash after an update.
 async function removeOldCopies() {
   if (!app.isPackaged) return;
   const home = app.getPath('home');
   const extra = isMac ? ['/Applications', path.join(home, 'Applications')] : process.platform === 'linux' ? [path.join(home, 'Applications')] : [];
   const { removed, freed } = await cleanOld({
+    trash: (file) => shell.trashItem(file),
     platform: process.platform, version: app.getVersion(),
     current: shortcuts.appPath({ packaged: true, platform: process.platform, execPath: process.execPath, env: process.env }),
     folders: [app.getPath('downloads'), app.getPath('desktop'), ...extra],
     note: path.join(app.getPath('userData'), 'copies.json')
   });
   if (!removed.length || !Notification.isSupported()) return;
-  const body = `Removed ${removed.length} older ${removed.length === 1 ? 'copy' : 'copies'} of OmniChat and freed ${Math.max(1, Math.round(freed / 1048576))} MB.`;
+  const body = `Moved ${removed.length} older ${removed.length === 1 ? 'copy' : 'copies'} of OmniChat to the ${process.platform === 'win32' ? 'Recycle Bin' : 'Trash'} (${Math.max(1, Math.round(freed / 1048576))} MB).`;
   new Notification({ title: 'OmniChat updated', body, icon: ICON }).show();
 }
 
@@ -1114,7 +1142,6 @@ app.whenReady().then(async () => {
     } catch (error) {
       console.warn('No shortcut', error.message);
     }
-    removeOldCopies().catch((error) => console.warn('Older copies stay', error.message));
     // The portable exe reads this to open the running copy without unpacking again.
     if (process.env.PORTABLE_EXECUTABLE_FILE) {
       try {

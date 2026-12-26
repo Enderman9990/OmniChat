@@ -169,7 +169,19 @@ function filesCard(message) {
   const written = message.parts.filter((part) => part.tool && !part.tool.failed && ['Write', 'Update'].includes(part.tool.verb) && part.tool.target).map((part) => part.tool.target);
   const names = [...new Set([...written, ...(message.files || [])].map(short))];
   if (!names.length) return '';
-  return `<div class="cc-files"><strong><i class="ph-fill ph-files"></i>Files</strong>${names.map((name) => `<div class="cc-file"><button type="button" data-file="${escapeHtml(name)}" title="Open"><i class="ph ph-file"></i><span>${escapeHtml(name)}</span></button><button type="button" class="cc-open" data-reveal="${escapeHtml(name)}" title="Show in folder"><i class="ph ph-folder-open"></i></button></div>`).join('')}</div>`;
+  const counts = {};
+  for (const { tool } of message.parts) {
+    if (!tool || tool.failed || !['Write', 'Update'].includes(tool.verb)) continue;
+    const count = counts[short(tool.target)] ||= { added: 0, removed: 0 };
+    count.added += tool.added || 0;
+    count.removed += tool.removed || 0;
+  }
+  const badge = (added, removed) => `${added ? `<em class="add">+${added}</em>` : ''}${removed ? `<em class="del">−${removed}</em>` : ''}`;
+  const sum = (key) => Object.values(counts).reduce((all, count) => all + count[key], 0);
+  const row = (name) => `<div class="cc-file"><button type="button" data-file="${escapeHtml(name)}" title="Open"><i class="ph ph-file"></i><span>${escapeHtml(name)}</span>${badge(counts[name]?.added, counts[name]?.removed)}</button><button type="button" class="cc-open" data-reveal="${escapeHtml(name)}" title="Show in folder"><i class="ph ph-folder-open"></i></button></div>`;
+  const id = `files-${message.parts.find((part) => part.tool)?.tool.id || names[0]}`;
+  const more = names.length > 4 ? `<details class="cc-rest" data-tool="${escapeHtml(id)}"${opened.has(id) ? ' open' : ''}><summary>Show ${names.length - 4} more <i class="ph ph-caret-down cc-caret"></i></summary>${names.slice(4).map(row).join('')}</details>` : '';
+  return `<div class="cc-files"><strong><i class="ph-fill ph-files"></i>${names.length === 1 ? '1 file' : `${names.length} files`}${badge(sum('added'), sum('removed'))}</strong>${names.slice(0, 4).map(row).join('')}${more}</div>`;
 }
 
 async function showInFolder(cwd, name) {
@@ -194,7 +206,7 @@ const FILE_VERBS = ['Read', 'Write', 'Update'];
 
 // What the model is doing right now, in words.
 const DOING = {
-  thinking: ['ph-brain', 'Thinking'], writing: ['ph-pencil-simple', 'Writing'], asking: ['ph-hand-palm', 'Waiting for your answer'], compacting: ['ph-arrows-in', 'Shortening the chat'],
+  background: ['ph-hourglass', 'Waiting for background work'], thinking: ['ph-brain', 'Thinking'], writing: ['ph-pencil-simple', 'Writing'], asking: ['ph-hand-palm', 'Waiting for your answer'], compacting: ['ph-arrows-in', 'Shortening the chat'],
   Bash: ['ph-terminal', 'Running a command'], PowerShell: ['ph-terminal', 'Running a command'], Read: ['ph-file-text', 'Reading a file'], Write: ['ph-file-plus', 'Writing a file'],
   Edit: ['ph-pencil-simple', 'Editing a file'], NotebookEdit: ['ph-pencil-simple', 'Editing a notebook'], Grep: ['ph-magnifying-glass', 'Searching the files'], Glob: ['ph-magnifying-glass', 'Finding files'],
   WebSearch: ['ph-globe', 'Searching the web'], web_search: ['ph-globe', 'Searching the web'], WebFetch: ['ph-globe', 'Reading a web page'], web_fetch: ['ph-globe', 'Reading a web page'],
@@ -208,14 +220,62 @@ function setDoing({ name, target, agent } = {}) {
 }
 
 function tick() {
-  $('#ccDoing em').textContent = `${Math.round((Date.now() - since) / 1000)}s`;
+  const seconds = Math.round((Date.now() - since) / 1000);
+  $('#ccDoing em').textContent = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 const thoughtCard = (part) => `<details class="cc-tool cc-thought" data-tool="${part.id}"${opened.has(part.id) || (busy && messages.at(-1)?.parts?.at(-1) === part && !closed.has(part.id)) ? ' open' : ''}><summary class="cc-tool-head"><i class="ph ph-brain"></i><b>Thinking</b><span></span><i class="ph ph-caret-down cc-caret"></i></summary><div class="cc-tool-body"><pre class="cc-out">${escapeHtml(part.thought)}</pre></div></details>`;
 
+const partCard = (part) => (part.tool ? toolCard(part.tool) : thoughtCard(part));
+const many = (n, one, more) => (n === 1 ? one : `${n} ${more}`);
+
+// The steps between two pieces of writing, told in one line that opens to them.
+function steps(run) {
+  if (run.length < 2) return run.map(partCard).join('');
+  const tools = run.filter((part) => part.tool).map((part) => part.tool);
+  const of = (...verbs) => tools.filter((tool) => verbs.includes(tool.verb));
+  const edited = [...new Set(of('Update', 'Write').map((tool) => tool.target))];
+  const said = [
+    edited.length && `edited ${edited.length === 1 ? leaf(edited[0]) || 'a file' : `${edited.length} files`}`,
+    of('Read').length && `read ${many(of('Read').length, 'a file', 'files')}`,
+    of('Search', 'Find').length && 'searched code',
+    of('Search the web', 'Fetch').length && 'searched the web',
+    of('Run').length && `ran ${many(of('Run').length, 'a command', 'commands')}`
+  ].filter(Boolean);
+  const rest = tools.length - of('Update', 'Write', 'Read', 'Search', 'Find', 'Search the web', 'Fetch', 'Run').length;
+  if (rest) said.push(`used ${many(rest, 'a tool', 'tools')}`);
+  const failed = tools.filter((tool) => tool.failed).length;
+  const running = tools.filter((tool) => !tool.done && !tool.failed && !tool.stopped).length;
+  if (failed) said.push(`${failed} failed`);
+  if (running) said.push(`${running} still running`);
+  const line = said.join(', ') || 'thought it through';
+  const total = (key) => tools.reduce((sum, tool) => sum + (tool[key] || 0), 0);
+  const id = `steps-${run[0].tool?.id || run[0].id}`;
+  // A command being watched stays in view.
+  const open = opened.has(id) || (!closed.has(id) && tools.some((tool) => tool.live !== undefined && !tool.done));
+  return `<details class="cc-steps" data-tool="${escapeHtml(id)}"${open ? ' open' : ''}><summary><span>${escapeHtml(line[0].toUpperCase() + line.slice(1))}</span>${total('added') ? `<em class="add">+${total('added')}</em>` : ''}${total('removed') ? `<em class="del">−${total('removed')}</em>` : ''}${running ? '<i class="ph ph-circle-notch cc-spin"></i>' : ''}<i class="ph ph-caret-right cc-caret"></i></summary><div class="cc-steps-body">${run.map(partCard).join('')}</div></details>`;
+}
+
+// The newest to-do list of a reply, kept under it as Claude Code keeps it.
+function todoCard(tool) {
+  if (!tool?.lines.length) return '';
+  const done = tool.lines.filter(([sign]) => sign === 'done').length;
+  return `<div class="cc-files cc-tasks"><strong><i class="ph-fill ph-list-checks"></i>Tasks<small>${done} of ${tool.lines.length} done</small></strong>${tool.lines.map(([sign, text]) => `<div class="cc-todo ${sign}"><i class="${TODO[sign] || TODO.next}${sign === 'now' && busy ? ' cc-spin' : ''}"></i>${escapeHtml(text)}</div>`).join('')}</div>`;
+}
+
 function reply(message) {
-  const parts = message.parts.map((part) => (part.tool ? toolCard(part.tool) : part.thought ? thoughtCard(part) : `<div class="reply"><div class="markdown">${renderMarkdown(part.text)}</div></div>`)).join('');
-  const body = parts + filesCard(message);
+  let html = '';
+  let run = [];
+  let todos = null;
+  for (const part of message.parts) {
+    if (part.tool?.verb === 'Update to-dos') todos = part.tool;
+    else if (part.text === undefined) run.push(part);
+    else if (part.text.trim()) {
+      html += `${steps(run)}<div class="reply"><div class="markdown">${renderMarkdown(part.text)}</div></div>`;
+      run = [];
+    }
+  }
+  const body = html + steps(run) + todoCard(todos) + filesCard(message);
   const error = message.error ? `<div class="error-card"><i class="ph-fill ph-warning-circle"></i><span>${escapeHtml(message.error)}</span></div>` : '';
   const login = /sign(ed)? ?in|log ?in|authenticat/i.test(message.error || '') ? LOGIN : '';
   return `${body}${error}${login}${message.stopped ? '<div class="stopped">Stopped</div>' : ''}`;
@@ -346,8 +406,8 @@ async function showUsage() {
   }
 }
 
-async function loadStatus() {
-  const status = await api().status();
+async function loadStatus(again) {
+  const status = await api().status(again);
   $('#cc').classList.toggle('missing', !status.found);
   signedOut = status.signedIn === false;
   if (!status.found) {
@@ -361,7 +421,7 @@ async function loadStatus() {
   if (!busy) renderThread();
 }
 
-const refresh = () => Promise.all([loadChats(), loadStatus()]).catch((error) => toast(error.message));
+const refresh = (again) => Promise.all([loadChats(), loadStatus(again)]).catch((error) => toast(error.message));
 
 async function chooseFolder() {
   const picked = await api().folder();
@@ -858,7 +918,7 @@ export function initClaudeCode(host) {
   // Fetched as the pointer arrives, so the view opens already filled.
   $('#claudeBtn').addEventListener('pointerenter', () => { if (!on && !busy) refresh(); });
   $('#ccNew').addEventListener('click', () => openChat(null));
-  $('#ccRefresh').addEventListener('click', () => refresh());
+  $('#ccRefresh').addEventListener('click', () => refresh(true));
   $('#ccSearch').addEventListener('input', renderList);
   $('#ccList').addEventListener('click', (event) => {
     const row = event.target.closest('[data-chat]');

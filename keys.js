@@ -26,17 +26,20 @@ const originOf = (url) => {
 
 function createKeys({ file, seal = vault.seal, open = vault.open }) {
   const saved = jsonFile.load(file);
-  const write = () => jsonFile.save(file, saved);
+  // What is held for this run only never reaches the file.
+  const write = () => jsonFile.save(file, Object.fromEntries(Object.entries(saved).filter(([, entry]) => !entry.memory)));
 
-  // Without a system keyring the key is kept as it is, readable by this user only.
+  // Without a system keyring a key is held in memory until the app closes and is
+  // typed again next time. It is never written as plain text.
   function put(name, key, base) {
     const sealed = seal(key);
     const origin = name === 'customKey' ? originOf(base) : HOSTS[name];
-    saved[name] = sealed ? { sealed, origin } : { plain: key, origin };
+    saved[name] = sealed ? { sealed, origin } : { memory: key, origin };
     write();
   }
 
-  // Keys kept as they were for want of a keyring are encrypted once there is one.
+  // Keys an earlier version had to write as they were are encrypted once there is
+  // a keyring. Until then they are left, so nobody loses one.
   for (const entry of Object.values(saved)) {
     const sealed = typeof entry.plain === 'string' && seal(entry.plain);
     if (!sealed) continue;
@@ -48,7 +51,7 @@ function createKeys({ file, seal = vault.seal, open = vault.open }) {
   // Decrypted only when needed and not kept, so it stays in memory briefly.
   const read = (name) => {
     const entry = saved[name];
-    return entry ? entry.plain ?? open(entry.sealed) : null;
+    return entry ? entry.memory ?? entry.plain ?? open(entry.sealed) : null;
   };
 
   // Takes what the page was given or found on disk, and answers with what the

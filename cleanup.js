@@ -1,13 +1,16 @@
 'use strict';
 
-// After an update, older copies of OmniChat left on this computer are deleted to
-// free space. A file is removed only when it is certainly OmniChat and older
-// than the running one; shortcuts, the running copy and newer copies stay.
+// When the user has turned it on, older copies of OmniChat left on this computer
+// are moved to the Trash after an update. Nothing is erased. A file is moved only
+// when it is certainly OmniChat and older than the running one; shortcuts, links,
+// network places, the running copy and newer copies stay.
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { isNewer } = require('./updater');
 const jsonFile = require('./json-file');
+const { isNetwork, canonical } = require('./paths');
+const { childEnv } = require('./security');
 
 // Names our downloads can have, with the " (1)" a browser adds to a repeat.
 const NAMES = {
@@ -26,7 +29,7 @@ const INSTALLERS = {
 // The version Windows reads from each file, or '' for one that is not OmniChat.
 const exeVersions = (files) => new Promise((resolve) => {
   const script = '$env:OMNI_FILES -split "`n" | ForEach-Object { $v = (Get-Item -LiteralPath $_ -ErrorAction SilentlyContinue).VersionInfo; if ($v.ProductName -eq \'OmniChat\') { $v.ProductVersion } else { \'\' } }';
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 60000, env: { ...process.env, OMNI_FILES: files.join('\n') } },
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 60000, env: childEnv({ OMNI_FILES: files.join('\n') }) },
     (error, stdout) => resolve(error ? files.map(() => '') : stdout.replace(/\r/g, '').split('\n').slice(0, files.length)));
 });
 
@@ -67,15 +70,17 @@ const same = (a, b, platform) => (platform === 'linux' ? a === b : a.toLowerCase
 
 /**
  * @param {{ platform: string, current: string, version: string, folders: string[], note: string,
- *   read?: (files: string[]) => Promise<string[]>|string[] }} options
+ *   read?: (files: string[]) => Promise<string[]>|string[],
+ *   trash: (file: string) => Promise<void> }} options
  *   current is the running copy, folders are searched (not their subfolders),
  *   note is the file that remembers copies and the last version cleaned for.
  * @returns {Promise<{ removed: string[], freed: number }>}
  */
-async function cleanOld({ platform, current, version, folders, note, read }) {
+async function cleanOld({ platform, current, version, folders, note, read, trash }) {
   const nothing = { removed: [], freed: 0 };
   const name = NAMES[platform];
-  if (!name || !current) return nothing;
+  // Without somewhere to move things to, nothing is touched.
+  if (!name || !current || typeof trash !== 'function') return nothing;
   const state = jsonFile.load(note, {});
   const known = state.copies || {};
   known[current] = version;
@@ -83,10 +88,15 @@ async function cleanOld({ platform, current, version, folders, note, read }) {
   const removed = [];
   let freed = 0;
   let kept = false;
-  const remove = (file) => {
+  // Only something that is where it says it is: directly in a searched folder or
+  // a copy the app ran from, and never the running copy.
+  const guarded = (file) => !isNetwork(file) && path.dirname(file) !== file && !fs.lstatSync(file).isSymbolicLink()
+    && !same(canonical(file), canonical(current), platform);
+  const remove = async (file) => {
     try {
+      if (!guarded(file)) return;
       const size = sizeOf(file);
-      fs.rmSync(file, { recursive: fs.lstatSync(file).isDirectory(), force: false });
+      await trash(path.resolve(file));
       removed.push(file);
       freed += size;
       delete known[file];
@@ -97,7 +107,7 @@ async function cleanOld({ platform, current, version, folders, note, read }) {
   };
   if (due) {
     // What an unfinished update left beside the running copy.
-    [`${current}.update`, `${current}.previous`].filter((file) => fs.existsSync(file)).forEach(remove);
+    for (const file of [`${current}.update`, `${current}.previous`]) if (fs.existsSync(file)) await remove(file);
     const installer = INSTALLERS[platform];
     const found = new Set(Object.keys(known));
     for (const folder of new Set([path.dirname(current), ...folders])) {
@@ -105,7 +115,7 @@ async function cleanOld({ platform, current, version, folders, note, read }) {
         for (const file of fs.readdirSync(folder)) {
           const full = path.join(folder, file);
           if (name.test(file)) found.add(full);
-          else if (installer?.test(file) && olderDownload(full, current)) remove(full);
+          else if (installer?.test(file) && olderDownload(full, current)) await remove(full);
         }
       } catch { /* no such folder */ }
     }
@@ -118,10 +128,10 @@ async function cleanOld({ platform, current, version, folders, note, read }) {
     const versions = !candidates.length ? []
       : await (read ? read(candidates) : platform === 'win32' ? exeVersions(candidates)
         : platform === 'darwin' ? bundleVersions(candidates) : appImageVersions(candidates, { current, known }));
-    candidates.forEach((file, i) => {
+    for (const [i, file] of candidates.entries()) {
       const theirs = String(versions[i] || '').trim();
-      if (theirs && isNewer(version, theirs)) remove(file);
-    });
+      if (theirs && isNewer(version, theirs)) await remove(file);
+    }
   }
   for (const file of Object.keys(known)) if (!fs.existsSync(file)) delete known[file];
   try {

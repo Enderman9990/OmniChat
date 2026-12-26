@@ -6,6 +6,7 @@
 // macOS, where Spotify gives the cover as a web address: that one picture is
 // fetched from Spotify's image host for each song. Linux is not supported.
 const { spawn, execFile } = require('node:child_process');
+const { childEnv } = require('./security');
 
 const ACTIONS = ['toggle', 'next', 'previous', 'seek'];
 const BIGGEST = 3e6; // bytes of cover
@@ -103,7 +104,7 @@ async function download(address, get) {
 
 const run = (file, args) => new Promise((resolve) => {
   // The first time, macOS asks the user whether OmniChat may control Spotify.
-  execFile(file, args, { timeout: 60000, windowsHide: true }, (error, stdout) => resolve(error ? '' : stdout));
+  execFile(file, args, { env: childEnv(), timeout: 60000, windowsHide: true }, (error, stdout) => resolve(error ? '' : stdout));
 });
 
 function createSpotify({ platform = process.platform, exec = run, start = spawn, get = fetch } = {}) {

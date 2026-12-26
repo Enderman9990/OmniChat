@@ -241,6 +241,8 @@ async function ui(win) {
   check('the approval window is at the app\'s scale', !!approval && Math.abs(approval.scale - approval.app) < 0.01 && Math.abs(approval.width - 640 * approval.app) <= 2 || approval);
   check('the thinking can be read', await js(`return $('.cc-thought')?.textContent.includes('Weighing it.') || $('#ccThread').innerHTML.slice(0, 300)`));
   check('a message is sent, asked about and answered', await js(`return $('#ccThread').innerText.includes('Working on it.') && !!$('#ccThread .cc-tool') && $('#ccSend').title === 'Send' || $('#ccThread').innerText`) === true && approvals === 1 && fs.existsSync(path.join(work, 'made.txt')));
+  check('a run of steps is told in one line, and the to-dos stay in view', await js(`const s=$('#ccThread .cc-steps > summary');return !!s && /edited cart\\.js/i.test(s.textContent) && /ran a command/i.test(s.textContent) && $('#ccThread .cc-tasks').textContent.includes('1 of 3 done') && !$('#ccThread .cc-steps').open || $('#ccThread').innerHTML.slice(0, 600)`));
+  check('and the line opens to the steps', await js(`$('#ccThread .cc-steps > summary').click(); await wait(300); return $('#ccThread .cc-steps').open && $$('#ccThread .cc-steps .cc-tool').length >= 2`));
   await js(`$('#ccMoreBtn').click(); await wait(600);`);
   await shot('claude-more');
   const args = JSON.parse(fs.readFileSync(path.join(work, 'args.json'), 'utf8')).join(' ');

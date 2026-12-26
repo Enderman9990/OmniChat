@@ -3,6 +3,7 @@
 // Where Linux keeps Claude Code, and how to start it there.
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
 
 const desktopData = ({ home, env }) => [path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Claude')];
 
@@ -28,7 +29,12 @@ const usual = (home) => [
 const cliPlaces = ({ home, env }) => [...String(env.PATH || '').split(':').filter(Boolean), ...usual(home)]
   .map((folder) => path.join(folder, 'claude'));
 
+// The PATH a new terminal would have now, which may name a folder added since.
+const freshPath = ({ env }) => new Promise((resolve) => {
+  execFile(env.SHELL || '/bin/sh', ['-ilc', 'printf "\\n%s" "$PATH"'], { timeout: 5000 }, (error, stdout) => resolve(error ? '' : String(stdout).split('\n').pop()));
+});
+
 const executable = 'claude';
 const extraPath = ({ home }) => usual(home);
 
-module.exports = { desktopData, cliPlaces, executable, extraPath };
+module.exports = { desktopData, cliPlaces, executable, extraPath, freshPath };

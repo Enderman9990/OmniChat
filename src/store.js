@@ -92,6 +92,7 @@ export const DEFAULT_PREFS = {
   mic: '',
   hotkey: true,
   onClose: 'ask', // or 'tray' or 'quit'
+  cleanOld: false, // move older copies of the app to the Trash after an update
   linkedEditor: '',
   spotify: true, // the player in the sidebar, on Windows and macOS
   spotifyBeat: true, // its lines follow the computer's sound

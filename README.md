@@ -40,13 +40,13 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Files:** every file a reply makes is listed under it, to open, edit, save or show in its folder
 - **Workspace and VS Code** for Claude Code chats too
 - **Resizable chat list**
-- **Older copies are removed** after an update
+- **Older copies can be cleared** after an update, to the Trash, if you turn it on
 
 ## Features
 
 ### Models
-- **Free, no API key:** Claude Sonnet 5.6 and Haiku 5.5, Gemini 3.8 Flash and 4 Argon, GPT-5.5 and Gemma 4 through Puter.js (User-Pays)
-- **Add more models:** search Puter's full catalog with prices; expensive models are marked *(drains free credit fast)*
+- **No API key, on Puter.js limited free or paid credits:** Claude Sonnet 5.6 and Haiku 5.5, Gemini 3.8 Flash and 4 Argon, GPT-5.5 and Gemma 4 through Puter.js (User-Pays)
+- **Add more models:** search Puter's full catalog with prices; expensive models are marked *(uses Puter credit fast)*
 - **Bring your own keys:** Google Gemini, Claude, OpenAI, OpenRouter, Groq, or any OpenAI-compatible endpoint, including local servers
 - **Ollama:** if it is running, its models appear in the model menu by themselves. No key, no credit limit, and the chat stays on your computer
 - **Local models pick the right help:** a plain answer, a web search, your computer or your MCP tools. They write code when you ask for it or are talking about code, and mark a version number or price found on fewer than two pages as unconfirmed
@@ -61,7 +61,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Requests that fit:** when a key or model refuses a request as too large, older parts of the chat are shortened and it is sent again
 
 ### Tools (MCP)
-- **Works with every model,** including the free Puter ones: web search and page reading, files in a workspace folder (`Documents/OmniChat Workspace` unless you pick another), commands, opening apps
+- **Works with every model,** including the Puter ones: web search and page reading, files in a workspace folder (`Documents/OmniChat Workspace` unless you pick another), commands, opening apps
 - **Quick:** a search stops waiting for slow engines and pages, a shell is kept ready for the next command, and a local model that repeats itself is stopped
 - **Searches by itself** when a question needs current information, reads the top articles and answers with their links
 - **Summarizes articles:** send a link to get the key points
@@ -155,7 +155,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - On macOS, use `Cmd` wherever this page says `Ctrl`
 - Keep running in the tray (Windows and macOS), or pin the window on top. Closing the window offers **Minimize to tray** or **Quit**
 - **Spotify player (Windows and macOS only, Linux is not supported):** while the Spotify app is open, a small player at the foot of the sidebar shows the cover, song and artist and lets you play, pause, skip and move within the song. Its three lines follow the music. No Spotify sign-in; macOS asks once for permission. Turn it off under Toolbox, App
-- **Older copies are removed after an update**, to free space: earlier OmniChat programs next to the running one, on the Desktop, in Downloads and in Applications, plus earlier downloaded installers (`.dmg`, `.zip`, `.deb`). Shortcuts, the running copy, newer copies and other programs are left alone. It happens once for each new version and cannot be undone
+- **Older copies after an update (off unless you turn it on** under Toolbox, App): earlier OmniChat programs next to the running one, on the Desktop, in Downloads and in Applications, plus earlier downloaded installers, are moved to the Recycle Bin or Trash. Nothing is erased, and shortcuts, links, network places, newer copies and other programs stay
 - **Backup and restore** chats, prompts, rankings and preferences in one file, with API keys only if you choose
 - **One-click updates:** the **Update** button downloads the new release from GitHub, checks its SHA-256 and restarts into it on Windows, macOS and Linux. The `.deb` install asks for your password. A copy that cannot replace itself, such as one run from the disk image, opens the releases page instead
 
@@ -200,7 +200,7 @@ If the Puter window does not work, click **Sign in with browser** in Settings. S
 
 Puter.js uses a **User-Pays** model: the app has no API key of its own, and each person's usage counts against their own Puter account.
 
-1. Pick a model under **Free (No Key Required)** and send a message.
+1. Pick a model under **Puter.js credits (no API key)** and send a message.
 2. A Puter window opens. Sign in or create an account there.
 3. Send your message. The sign-in is saved for next time.
 
@@ -251,7 +251,9 @@ OmniChat/
   shortcuts.js       desktop and menu shortcuts
   agent.js           model tools, permissions and MCP
   websearch.js       searches and reads the web
-  cleanup.js         removes older copies after an update
+  cleanup.js         moves older copies to the Trash, if turned on
+  security.js        links, child process settings, permission scopes, IPC shapes
+  paths.js           where a path really leads
   claude-code/       finds and runs Claude Code, one file per system
   processes.js       runs commands and stops them
   vault.js           API key encryption
@@ -315,7 +317,9 @@ OmniChat/
 - Chats, projects, settings and API keys are stored on your computer, as are the copies kept for **Undo**.
 - With a local model, your messages stay on your computer. Web search and other tools still use the internet if the model calls them.
 - The app's page never holds your API keys, only a stand-in: the real key is added as a request leaves, and only to that provider.
-- API keys are **encrypted** with Windows DPAPI, the macOS Keychain or the Linux keyring, and keys saved by an older version are encrypted on the first start. Linux without a keyring stores them as plain text. macOS may ask for Keychain access again after an update, because the builds are not signed with a developer certificate. The Puter.js script runs in a sandboxed frame on a separate origin, so it cannot read your chats or keys or use the tools. It still receives what you send to Puter models. Use keys with spending limits. On Linux without a keyring, OmniChat offers to install one.
+- API keys are **encrypted** with Windows DPAPI, the macOS Keychain or the Linux keyring, and are only ever added to a request by the main process. On Linux without a keyring a key is held in memory until you close the app and is never written as plain text (a plain key an earlier version wrote there is encrypted as soon as a keyring exists)
+- Commands, tools and MCP servers get only the settings they need to run, not this computer's environment. To give an MCP server a variable, add `"inheritEnv": ["NAME"]` to it
+- Approval windows show the command as it will be started, the resolved path or the address. Links and junctions are followed before a folder check, and network paths are not opened by tools
 - Prompts and attachments are sent to the provider that serves the selected model.
 - Reply costs are estimates from text length and list prices, not Puter's billing.
 - At startup the app asks GitHub for the latest release; you can turn that off under Toolbox, App.

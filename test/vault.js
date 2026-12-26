@@ -56,10 +56,11 @@ if (!step) {
           const file = path.join(app.getPath('userData'), 'keys.json');
           const { createKeys } = require(path.join(root, 'keys.js'));
           const held = createKeys({ file });
-          check(`${step} start: the keys are still there`, held.all().geminiKey === KEY && held.all().customKey === `${KEY}-c` || Object.keys(held.all()));
-          const disk = fs.readFileSync(file, 'utf8');
-          if (disk.includes(KEY) && process.platform === 'linux') console.log('NOTE no keyring here: the keys file holds them as they were');
-          else check(`${step} start: keys are encrypted on disk`, !disk.includes(KEY));
+          const disk = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+          // With no keyring nothing is written, so there is nothing to find again.
+          if (process.platform === 'linux' && !require(path.join(root, 'vault.js')).seal('x')) console.log('NOTE no keyring here: keys are held only while the app runs');
+          else check(`${step} start: the keys are still there`, held.all().geminiKey === KEY && held.all().customKey === `${KEY}-c` || Object.keys(held.all()));
+          check(`${step} start: no key is written as plain text`, !disk.includes(KEY));
           const sent = (url) => held.headers(url, { Authorization: 'Bearer omni-key:customKey' }).Authorization;
           check(`${step} start: a key goes only to its own address`, sent('http://localhost:1/v1/models') === `Bearer ${KEY}-c` && sent('https://example.com/v1') === undefined);
         }

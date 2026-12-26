@@ -23,6 +23,14 @@ function make(file, age = 0, text = 'x'.repeat(100)) {
   return full;
 }
 const there = (file) => fs.existsSync(file);
+// Stands in for the Trash: what is moved there can still be found.
+const binned = [];
+const trash = async (file) => {
+  const to = path.join(root, 'trash', String(binned.length));
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(file, to);
+  binned.push({ file, to });
+};
 const plist = (id, version) => `<plist><dict>\n<key>CFBundleIdentifier</key>\n<string>${id}</string>\n<key>CFBundleShortVersionString</key>\n<string>${version}</string>\n</dict></plist>`;
 
 async function windows() {
@@ -34,9 +42,11 @@ async function windows() {
   const unfinished = make('win/run/OmniChat.exe.update');
   const options = {
     platform: 'win32', current, version: '2.0.8', folders: [path.join(root, 'win/down'), path.join(root, 'win/desk'), path.join(root, 'win/none')],
-    note: path.join(root, 'win/copies.json'), read: (list) => list.map((file) => versions[path.basename(file)])
+    note: path.join(root, 'win/copies.json'), trash, read: (list) => list.map((file) => versions[path.basename(file)])
   };
+  ok((await cleanOld({ ...options, trash: undefined })).removed.length === 0 && there(files['OmniChat (1).exe']), 'with no Trash to move to, nothing is touched');
   const { removed, freed } = await cleanOld(options);
+  ok(binned.length === 3 && binned.every((item) => there(item.to)), 'older copies are moved, not erased');
   ok(!there(files['OmniChat (1).exe']) && !there(files['OmniChat.exe']), 'older exes are deleted');
   ok(there(files['OmniChat (2).exe']) && there(files['OmniChat (3).exe']), 'a newer copy and one of the same version stay');
   ok(there(files['OmniChat (4).exe']), 'a file that is not OmniChat stays, whatever its name');
@@ -63,7 +73,7 @@ async function mac() {
   const oldZip = make('mac/down/OmniChat-mac-arm64 (1).zip', 30);
   const newDmg = make('mac/down/OmniChat-mac-arm64-2.dmg', -1);
   const previous = bundle('mac/apps/OmniChat.app.previous', 'app.omnichat.desktop', '2.0.7');
-  await cleanOld({ platform: 'darwin', current, version: '2.0.8', folders: [path.join(root, 'mac/down')], note: path.join(root, 'mac/copies.json') });
+  await cleanOld({ platform: 'darwin', current, version: '2.0.8', folders: [path.join(root, 'mac/down')], note: path.join(root, 'mac/copies.json'), trash });
   ok(!there(old) && !there(previous), 'an older app bundle and the one an update set aside are deleted');
   ok(there(current) && there(stranger), 'the running app and another maker\'s app stay');
   ok(!there(oldDmg) && !there(oldZip) && there(newDmg), 'older installers are deleted, a later download stays');
@@ -79,7 +89,7 @@ async function linux() {
   try {
     fs.symlinkSync(other, link);
   } catch { /* Windows without the right to make links */ }
-  const options = { platform: 'linux', current, version: '2.0.8', folders: [path.join(root, 'linux/down')], note: path.join(root, 'linux/copies.json') };
+  const options = { platform: 'linux', current, version: '2.0.8', folders: [path.join(root, 'linux/down')], note: path.join(root, 'linux/copies.json'), trash };
   await cleanOld(options);
   ok(!there(old) && !there(deb), 'an older AppImage and package are deleted');
   ok(there(current) && there(later) && there(other), 'a later download and other programs stay');
@@ -95,7 +105,7 @@ async function builtExe() {
   fs.mkdirSync(path.dirname(copy), { recursive: true });
   fs.copyFileSync(built, copy);
   const fake = make('real/down/OmniChat.exe');
-  await cleanOld({ platform: 'win32', current, version: '99.0.0', folders: [path.dirname(copy)], note: path.join(root, 'real/copies.json') });
+  await cleanOld({ platform: 'win32', current, version: '99.0.0', folders: [path.dirname(copy)], note: path.join(root, 'real/copies.json'), trash });
   ok(!there(copy) && there(fake), 'Windows names the built exe as OmniChat, so an older one is deleted');
 }
 

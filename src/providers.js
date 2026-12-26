@@ -20,7 +20,7 @@ const PROVIDERS = {
   groq: { label: 'Groq', base: 'https://api.groq.com/openai/v1', native: true, tight: true },
   custom: { label: 'Custom', slowStart: true }
 };
-// Needing no key: Puter's free models and the ones on this computer.
+// Needing no key: Puter's models and the ones on this computer.
 const KEYLESS = { puter: {}, ollama: { local: true, slowStart: true } };
 export const traits = (provider) => PROVIDERS[provider] || KEYLESS[provider] || {};
 
@@ -68,7 +68,7 @@ const HEAVY_DEFAULTS = new Set(['claude-sonnet-5-6', 'google/gemini-4-argon', 'o
 
 export function listModels(settings) {
   const models = FREE_MODELS.map(([model, badge]) => ({
-    id: `puter|${model}`, provider: 'puter', model, badge, heavy: HEAVY_DEFAULTS.has(model), group: 'Free (No Key Required)', source: 'Puter'
+    id: `puter|${model}`, provider: 'puter', model, badge, heavy: HEAVY_DEFAULTS.has(model), group: 'Puter.js credits (no API key)', source: 'Puter'
   }));
 
   for (const item of added) {

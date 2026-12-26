@@ -2,6 +2,7 @@
 
 // Commands the app started, with their output kept short and a way to end them.
 const { spawn } = require('node:child_process');
+const { childEnv } = require('./security');
 
 // The most output kept from one command.
 const LIMIT = 8000;
@@ -19,8 +20,9 @@ function end(child) {
 function exec(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     // Its own process group on macOS and Linux, so the whole tree can be ended.
-    const { timeout = 60000, group = 'agent', onData, onSpawn, ...rest } = options;
-    const child = options.child || spawn(command, args, { windowsHide: true, detached: process.platform !== 'win32', ...rest });
+    // Nothing gets the app's own environment: see childEnv.
+    const { timeout = 60000, group = 'agent', onData, onSpawn, env = childEnv(), ...rest } = options;
+    const child = options.child || spawn(command, args, { windowsHide: true, detached: process.platform !== 'win32', env, ...rest });
     running.set(child, group);
     // The start and the latest end of the output are both kept.
     let head = '';

@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const paths = require('./paths');
 
 const SKIP = new Set(['node_modules', '.git', '__pycache__', '.venv', 'venv', 'dist', 'build', '.next']);
 const MAX_FILES = 800;
@@ -37,14 +38,13 @@ function list(root) {
 // The full path of a file in the workspace, refusing anything that leads out of
 // it, whether by "..", an absolute path or a link.
 function inside(root, name) {
-  // The native form, as the tools use, so a shortened Windows folder name
-  // (RUNNER~1) does not make a file look outside.
-  const base = fs.realpathSync.native(root);
-  const full = path.resolve(base, String(name));
-  let there = full;
-  while (!fs.existsSync(there)) there = path.dirname(there);
-  const within = (file) => file.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
-  if (!within(full) || (fs.realpathSync.native(there) !== base && !within(fs.realpathSync.native(there)))) throw new Error('That file is outside the workspace.');
+  const base = paths.canonical(root);
+  const asked = path.resolve(base, String(name));
+  const refuse = () => { throw new Error('That file is outside the workspace.'); };
+  // Not even looked up when it is a network address the workspace is not on.
+  if (paths.isNetwork(asked) && paths.inside(base, asked) === null) refuse();
+  const full = paths.canonical(asked);
+  if (!paths.inside(base, full)) refuse();
   return full;
 }
 

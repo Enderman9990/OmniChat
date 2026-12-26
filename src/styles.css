@@ -885,8 +885,13 @@ body.approval { border: 1px solid rgba(var(--accent-rgb), 0.45); box-shadow: ins
 .puter-box { position: fixed; inset: 44px 0 0 0; z-index: 42; background: rgba(5, 6, 8, 0.7); backdrop-filter: blur(14px); opacity: 0; visibility: hidden; transition: opacity calc(0.3s * var(--t)) var(--ease), visibility calc(0.3s * var(--t)); }
 .puter-box.open { opacity: 1; visibility: visible; }
 .puter-box { padding-top: 52px; }
-@media (max-width: 760px) { .titlebar .model-switcher .model-pill { max-width: 100%; } }
-@media (max-width: 760px) { .titlebar .model-pill { overflow: hidden; } .titlebar .model-pill .badge, .titlebar .versus { display: none; } }
+/* A long model name is cut short rather than painted over the buttons beside it. */
+.titlebar .model-switcher .model-pill { max-width: 100%; overflow: hidden; }
+/* The words go before the model name has to: Code mode has the most buttons, Arena two names. */
+@media (max-width: 1360px) { .titlebar .tool-btn span:not(#agentLabel), .titlebar .app-mode span { display: none; } .titlebar .app-mode button { padding: 0; } }
+@media (max-width: 1720px) { body.arena .titlebar .tool-btn span:not(#agentLabel), body.arena .titlebar .app-mode span, body.arena .versus { display: none; } body.arena .titlebar .app-mode button { padding: 0; } }
+@media (max-width: 1360px) { body.arena .titlebar .model-pill .badge, body.arena #agentLabel { display: none; } body.arena .titlebar-left { gap: 6px; } }
+@media (max-width: 760px) { .titlebar .model-pill .badge, .titlebar .versus { display: none; } }
 .puter-box iframe { width: 100%; height: 100%; border: 0; color-scheme: light; }
 .puter-box > .btn { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; }
 .modal.news { width: 520px; max-width: calc(100% - 32px); height: auto; max-height: calc(100% - 32px); border-color: rgba(var(--accent-rgb), 0.45); }
@@ -1011,6 +1016,21 @@ summary.cc-tool-head:hover { background: var(--hover); }
 .cc-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
 .cc-files:empty { display: none; }
 .cc-reply { display: contents; }
+
+/* a run of steps, told in one line */
+.cc-steps > summary { display: flex; align-items: center; gap: 8px; padding: 3px 2px; font-size: 13px; color: var(--muted); cursor: pointer; list-style: none; transition: color calc(0.2s * var(--t)); }
+.cc-steps > summary::-webkit-details-marker, .cc-rest > summary::-webkit-details-marker { display: none; }
+.cc-steps > summary:hover { color: var(--text); }
+.cc-steps > summary span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cc-steps > summary em, .cc-files em { flex: none; font-style: normal; font-family: var(--mono); font-size: 11.5px; }
+.cc-steps em.add, .cc-files em.add { color: #7ccf8a; }
+.cc-steps em.del, .cc-files em.del { color: #e58787; }
+.cc-steps > summary .cc-caret { transition: rotate calc(0.3s * var(--t)) var(--spring); }
+.cc-steps[open] > summary .cc-caret { rotate: 90deg; }
+.cc-steps-body { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; animation: rise-in calc(0.3s * var(--t)) var(--spring); }
+.cc-tasks small { margin-left: auto; font-weight: 400; color: var(--faint); }
+.cc-rest > summary { padding: 6px 2px 2px; font-size: 12px; color: var(--faint); cursor: pointer; list-style: none; }
+.cc-rest[open] > summary .cc-caret { rotate: 180deg; }
 .cc-live, .cc-thought .cc-out { max-height: 220px; overflow: auto; white-space: pre-wrap; }
 .cc-plan { transition: color calc(0.2s * var(--t)), border-color calc(0.2s * var(--t)), scale calc(0.28s * var(--t)) var(--spring); }
 .cc-plan[hidden] { display: none; }

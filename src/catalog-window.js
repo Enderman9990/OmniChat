@@ -28,7 +28,7 @@ export async function openCatalog(slot) {
 
 function renderCatalog() {
   const terms = $('#catalogInput').value.trim().toLowerCase().split(/\s+/);
-  const defaults = new Set(listModels(app.settings()).filter((m) => m.group.startsWith('Free')).map((m) => m.model));
+  const defaults = new Set(listModels(app.settings()).filter((m) => m.group.startsWith('Puter.js')).map((m) => m.model));
   const mine = new Set(app.prefs.added.map((m) => m.id));
   const matches = catalog.filter((m) => !defaults.has(m.id) && terms.every((t) => `${m.id} ${m.name} ${m.source}`.toLowerCase().includes(t)));
   matches.sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id)));

@@ -67,8 +67,11 @@ async function findUpdate(current, fetcher, assetName) {
 }
 
 async function download(update, target, fetcher, onProgress) {
+  if (!String(update.url).startsWith('https://') || !/^[0-9a-f]{64}$/.test(update.sha256 || '')) throw new Error('The release has no verifiable download.');
   const response = await fetcher(update.url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  // Where the download ended up, after any redirect.
+  if (response.url && !response.url.startsWith('https://')) throw new Error('The download left HTTPS.');
   const hash = crypto.createHash('sha256');
   const file = await fs.promises.open(target, 'w');
   let done = 0;
@@ -110,11 +113,20 @@ function detach(command, args, options) {
 // Paths travel in environment variables and arguments, so no file name is ever
 // parsed as code. The old exe stays locked until the app exits, hence the retries.
 const SWAP_WINDOWS = `
+$old = "$($env:OMNI_EXE).previous"
 for ($i = 0; $i -lt 120; $i++) {
-  try { Move-Item -LiteralPath $env:OMNI_NEW -Destination $env:OMNI_EXE -Force -ErrorAction Stop; break }
+  try { Move-Item -LiteralPath $env:OMNI_EXE -Destination $old -Force -ErrorAction Stop; break }
   catch { Start-Sleep -Milliseconds 500 }
 }
-Start-Process -FilePath $env:OMNI_EXE`;
+# The old copy is kept until the new one is in place and has started.
+try {
+  Move-Item -LiteralPath $env:OMNI_NEW -Destination $env:OMNI_EXE -ErrorAction Stop
+  Start-Process -FilePath $env:OMNI_EXE -ErrorAction Stop
+  Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+} catch {
+  if (Test-Path -LiteralPath $old) { Move-Item -LiteralPath $old -Destination $env:OMNI_EXE -Force }
+  Start-Process -FilePath $env:OMNI_EXE
+}`;
 
 // The new copy must not start while this one still holds the single-instance lock.
 const WAIT = `

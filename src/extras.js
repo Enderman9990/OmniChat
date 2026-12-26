@@ -76,6 +76,7 @@ function appPanel(body, prefs) {
   body.innerHTML = `<div class="tool-card spot"><strong><i class="ph-fill ph-app-window"></i>Window</strong>
       <label class="check"><input type="checkbox" data-pref="hotkey" ${prefs.hotkey ? 'checked' : ''}>Open OmniChat from anywhere with ${{ darwin: 'Cmd', linux: 'Super' }[window.omni?.platform] || 'Alt'}+Space</label>
       <label class="check"><input type="checkbox" data-pref="askHotkey" ${prefs.askHotkey ? 'checked' : ''}>Highlight text anywhere, then press ${window.omni?.platform === 'darwin' ? 'Option' : 'Alt'}+Shift+Space to ask about it</label>
+      <label class="check"><input type="checkbox" data-pref="cleanOld" ${prefs.cleanOld ? 'checked' : ''}>After an update, move older copies of OmniChat to the ${window.omni?.platform === 'win32' ? 'Recycle Bin' : 'Trash'}</label>
       <label class="pick" ${window.omni?.platform === 'linux' ? 'hidden' : ''}>When I close the window<select data-on-close>${Object.entries({ ask: 'Ask me', tray: 'Keep running in the tray', quit: 'Quit' }).map(([value, label]) => `<option value="${value}" ${prefs.onClose === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
       <span id="hotkeyNote"></span></div>
     <div class="tool-card spot"><strong><i class="ph-fill ph-frame-corners"></i>Size</strong>
@@ -248,7 +249,7 @@ async function offerKeyring() {
   const found = await window.omni?.keyring.status();
   if (!found) return;
   const where = { kde: 'KDE', gnome: 'a GNOME-style desktop', other: 'a desktop without one of its own' }[found.desktop];
-  $('#keyringText').textContent = `This computer has no system keyring, so API keys are saved unencrypted. For ${where}, install ${found.wallet}${found.command ? ' by pasting this into a terminal:' : ' with your software manager.'}`;
+  $('#keyringText').textContent = `This computer has no system keyring, so API keys are not saved and have to be typed again each time you start OmniChat. To keep them, for ${where}, install ${found.wallet}${found.command ? ' by pasting this into a terminal:' : ' with your software manager.'}`;
   $('#keyringCommand').textContent = found.command;
   $('#keyringRow').hidden = !found.command;
   $('#keyringInstall').hidden = !found.canInstall;
@@ -281,7 +282,7 @@ function bindKeyring() {
 /* ---------- native options ---------- */
 
 export async function applyNative() {
-  const result = await window.omni?.configure({ hotkey: app.prefs.hotkey, onClose: app.prefs.onClose, ask: app.prefs.askHotkey });
+  const result = await window.omni?.configure({ hotkey: app.prefs.hotkey, onClose: app.prefs.onClose, ask: app.prefs.askHotkey, cleanOld: app.prefs.cleanOld });
   if ((app.prefs.hotkey && result && !result.hotkeyOk) || (app.prefs.askHotkey && result && !result.askOk)) app.toast('A global shortcut is taken by another program.');
 }
 

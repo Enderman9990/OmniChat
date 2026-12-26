@@ -8,6 +8,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { childEnv, launch, decide, externalUrl, RUNS_BY_ITSELF } = require('./security');
+const { canonical, inside: insideOf, isNetwork } = require('./paths');
 const jsonFile = require('./json-file');
 const { exec, stopAll, LIMIT } = require('./processes');
 const { publicUrl, get, article, search } = require('./websearch');
@@ -240,7 +242,7 @@ const WAITING = '$line = [Console]::In.ReadLine(); if (-not $line) { exit }; $pa
 let spare = null;
 function prepareShell() {
   if (process.platform !== 'win32' || (spare && spare.exitCode === null && !spare.killed)) return;
-  spare = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WAITING.replace(/"/g, "'")], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  spare = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WAITING.replace(/"/g, "'")], { env: childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   spare.on('error', () => { spare = null; });
   spare.stdin.on('error', () => {});
 }
@@ -263,9 +265,19 @@ async function shell(command, cwd) {
 }
 
 // A minimal MCP client over stdio: one JSON-RPC message per line.
-function connect(name, { command, args = [], env = {} }) {
-  // npx uses the copy it already has instead of asking the registry each time.
-  const child = spawn(command, args, { env: { npm_config_prefer_offline: 'true', ...process.env, ...env }, windowsHide: true, shell: process.platform === 'win32', stdio: ['pipe', 'pipe', 'ignore'] });
+function connect(name, { command, args = [], env = {}, inheritEnv = [] }) {
+  // It is told only what it needs to run, plus what is written for it here. npx
+  // uses the copy it already has instead of asking the registry each time.
+  const clean = childEnv({ npm_config_prefer_offline: 'true', ...env }, inheritEnv);
+  let child;
+  try {
+    const start = launch(command, args, clean);
+    child = spawn(start.file, start.args, { env: clean, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], ...start.options });
+  } catch (error) {
+    const failed = Promise.reject(new Error(`${name}: ${error.message}`));
+    failed.catch(() => {});
+    return { ready: failed, request: () => failed, started: Date.now(), alive: () => false, close: () => {} };
+  }
   const waiting = new Map();
   let buffer = '';
   let id = 0;
@@ -321,15 +333,19 @@ function parseServers(text) {
     if (typeof env !== 'object' || Array.isArray(env) || Object.values(env).some((value) => !['string', 'number', 'boolean'].includes(typeof value))) {
       throw new Error(`"env" of server "${name}" has to be a list of names and values.`);
     }
+    if (server.inheritEnv !== undefined && !(Array.isArray(server.inheritEnv) && server.inheritEnv.every((item) => /^\w{1,128}$/.test(item)))) {
+      throw new Error(`"inheritEnv" of server "${name}" has to be a list of variable names.`);
+    }
   }
   return servers;
 }
 
 // What the approval window says about a server. Its environment can change what
 // really runs, so it is shown too, without giving away keys.
-function describeServer([name, { command, args = [], env = {} }]) {
+function describeServer([name, { command, args = [], env = {}, inheritEnv = [] }]) {
   const secret = /key|token|secret|pass|auth|cred/i;
-  return [`${name}: ${[command, ...args].join(' ')}`, ...Object.entries(env).map(([key, value]) => `    ${key}=${secret.test(key) ? '(hidden)' : value}`)].join('\n');
+  return [`${name}: ${JSON.stringify([command, ...args])}`, ...Object.entries(env).map(([key, value]) => `    ${key}=${secret.test(key) ? '(hidden)' : value}`),
+    ...(inheritEnv.length ? [`    Also given this computer's: ${inheritEnv.join(', ')}`] : [])].join('\n');
 }
 
 // Files that run something when they are opened.
@@ -357,21 +373,16 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
   const save = () => jsonFile.save(file, state);
   const close = () => { clients.forEach((c) => c.close()); clients.clear(); };
 
-  // Real location, so a link inside the workspace cannot lead out of it.
-  function real(target) {
-    let head = target;
-    const tail = [];
-    while (!fs.existsSync(head) && path.dirname(head) !== head) {
-      tail.unshift(path.basename(head));
-      head = path.dirname(head);
-    }
-    return path.join(fs.realpathSync.native(head), ...tail);
-  }
   function locate(relative = '.') {
     fs.mkdirSync(state.workspace, { recursive: true });
-    const full = real(path.resolve(state.workspace, relative.replace(/^~(?=$|[\\/])/, os.homedir())));
-    const from = path.relative(real(state.workspace), full);
-    return { full, inside: from !== '..' && !from.startsWith(`..${path.sep}`) && !path.isAbsolute(from) };
+    const asked = path.resolve(state.workspace, relative.replace(/^~(?=$|[\\/])/, os.homedir()));
+    // Asking a network share anything can hand it this computer's sign-in.
+    if (isNetwork(asked) && insideOf(path.resolve(state.workspace), asked) === null) throw new Error('Network and device paths are not opened.');
+    // "name:stream" hides data beside a file on Windows.
+    if (process.platform === 'win32' && !isNetwork(asked) && asked.slice(2).includes(':')) throw new Error('That is not a file name.');
+    const full = canonical(asked);
+    const rest = insideOf(canonical(state.workspace), full);
+    return { full, inside: rest !== null, rest };
   }
 
   // A code file inside the workspace can be shown in the app to apply or decline.
@@ -379,12 +390,15 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
   const codeFile = (file, inside, content) => (inside && CODE.test(file) && typeof content === 'string' && content.length < 500000
     ? { code: { path: file, content } } : {});
 
-  async function allow(needed, details) {
-    if (!needed || mode() === 'full') return;
-    if (!await ask(details)) throw new Error('The user did not allow this.');
+  // Every action is one of read, write, delete or exec; the mode says which of
+  // them need a yes. See SCOPES in security.js.
+  async function need(scope, isInside, details) {
+    const rule = decide(mode(), scope, isInside);
+    if (rule === 'deny') throw new Error('Tools are read only. Nothing can be changed.');
+    if (rule === 'ask' && !await ask(details)) throw new Error('The user did not allow this.');
   }
   // Read only looks anywhere and changes nothing; other modes ask outside the workspace.
-  const look = (inside, details) => allow(!inside && mode() !== 'read', details);
+  const look = (inside, details) => need('read', inside, details);
   function changes() {
     if (mode() === 'read') throw new Error('Tools are read only. Nothing can be changed.');
   }
@@ -453,7 +467,7 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       const { full, inside } = locate(String(at));
       const before = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null;
       const content = (append === true || append === 'true') && before !== null ? before + given : given;
-      await allow(mode() === 'review' || !inside, { title: before === null ? 'Create a file' : 'Change a file', text: full, before, after: content, ...codeFile(full, inside, content) });
+      await need('write', inside && !RUNS_BY_ITSELF.test(locate(full).rest), { title: before === null ? 'Create a file' : 'Change a file', text: full, before, after: content, ...codeFile(full, inside, content) });
       // A replaced file is kept, so no change loses anything.
       made.undo = snapshot(backups, [full]);
       if (before !== null && !made.undo) throw new Error('No copy of the old file could be kept, so it was not changed. The disk may be full.');
@@ -476,7 +490,10 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
         const note = targets.length && canCopy(targets) ? 'Can be undone in the chat.' : 'No undo for this one.';
         shown = { ...shown, reason: `${shown.reason.replace(/\.$/, '')}. ${note}` };
       }
-      await allow(true, { title: 'Run a command', text, risk: shown });
+      const [program, given] = shellCommand(text);
+      const shownArgs = given.map((item) => item.replace(WIDE, ''));
+      await need(graded.reason === 'Deletes files or data' ? 'delete' : 'exec', true, { title: 'Run a command', risk: shown,
+        text: `${text}\n\nRuns: ${JSON.stringify([program, ...shownArgs])}\nIn: ${full}` });
       made.undo = snapshot(backups, targets);
       const unkept = targets.length && canCopy(targets) && !made.undo ? '\n[No copy could be kept, so this cannot be undone.]' : '';
       const result = await shell(text, full);
@@ -487,8 +504,10 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       const text = String(target || '').trim();
       if (!text) throw new Error('open needs "target".');
       if (/^https?:\/\//i.test(text)) {
-        await allow(true, { title: 'Open a web page', text });
-        await openExternal(new URL(text).href);
+        const href = externalUrl(text);
+        if (!href) throw new Error('That address cannot be opened.');
+        await need('exec', true, { title: 'Open a web page', text: href });
+        await openExternal(href);
         return `Opened ${text}`;
       }
       const { full, inside } = locate(text);
@@ -498,7 +517,7 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
         return `Shown in OmniChat, where it can be run: ${full}`;
       }
       if (fs.existsSync(full)) {
-        await allow(true, startsProgram(full)
+        await need('exec', true, startsProgram(full)
           ? { title: 'Run a program', text: full, risk: { level: 'high', reason: 'Opening this file runs it on your computer' } }
           : { title: inside ? 'Open a file' : 'Open a file outside the workspace', text: full });
         const failure = await openPath(full);
@@ -506,16 +525,16 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
         return `Opened ${full}`;
       }
       if (!/^[\w .+-]{1,60}$/.test(text)) throw new Error('Give an app name, a web address or a file.');
-      await allow(true, { title: 'Open an app', text });
+      await need('exec', true, { title: 'Open an app', text });
       if (process.platform === 'win32') {
-        const result = await exec(...shellCommand('Start-Process -FilePath $env:OMNI_APP -ErrorAction Stop'), { env: { ...process.env, OMNI_APP: text }, stdio: 'ignore' });
+        const result = await exec(...shellCommand('Start-Process -FilePath $env:OMNI_APP -ErrorAction Stop'), { env: childEnv({ OMNI_APP: text }), stdio: 'ignore' });
         if (result.code !== 0) throw new Error(`Could not open ${text}.`);
       } else if (process.platform === 'darwin') {
         const result = await exec('/usr/bin/open', ['-a', text]);
         if (result.code !== 0) throw new Error(result.output || `Could not open ${text}.`);
       } else {
         await new Promise((resolve, reject) => {
-          const child = spawn(text, [], { detached: true, stdio: 'ignore' });
+          const child = spawn(text, [], { env: childEnv(), detached: true, stdio: 'ignore' });
           child.once('error', reject);
           child.once('spawn', () => { child.unref(); resolve(); });
         });
@@ -535,7 +554,8 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
       if (wipesDrive(json)) throw new Error('Refused: OmniChat does not format or wipe drives.');
       // "delete_all" should read as "delete all" to the risk check.
       const writes = /(write|create|save)\w*file/i.test(match.tool.name) && typeof args.path === 'string';
-      await allow(true, { title: `Use ${match.tool.name} from ${match.server}`, text: json, risk: risk(`${match.tool.name.replace(/_/g, ' ')} ${json}`),
+      const server = parseServers(state[kind === 'chat' ? 'chatServers' : 'servers'])[match.server] || {};
+      await need('exec', true, { title: `Use ${match.tool.name} from ${match.server}`, text: `${json}\n\nServer: ${JSON.stringify([server.command, ...(server.args || [])])}`, risk: risk(`${match.tool.name.replace(/_/g, ' ')} ${json}`),
         ...(writes ? codeFile(path.resolve(state.workspace, args.path), locate(args.path).inside, args.content) : {}) });
       const result = await clients.get(match.key).request('tools/call', { name: match.tool.name, arguments: args }, 60000);
       const output = (result.content || []).map((c) => c.text ?? `[${c.type}]`).join('\n');

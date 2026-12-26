@@ -11,9 +11,8 @@ const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
 export async function exportBackup() {
   const data = { app: 'OmniChat', format: 1, chats: app.chats(), prefs: app.prefs, projects: app.projects() };
   if ($('#backupKeys').checked) {
-    const keys = await window.omni?.keys?.export();
-    if (!keys) return app.toast('Not exported.');
-    data.settings = { ...app.settings(), ...keys };
+    const saved = await window.omni?.keys?.saveBackup(JSON.stringify({ ...data, settings: app.settings() }));
+    return saved ? undefined : app.toast('Not exported.');
   }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));

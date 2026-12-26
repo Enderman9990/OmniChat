@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' data: https://unpkg.com https://fonts.gstatic.com; img-src 'self' data: blob:; media-src data:; connect-src *; frame-src 'self' http://localhost:47615; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' data: https://unpkg.com https://fonts.gstatic.com; img-src 'self' data: blob:; media-src data:; connect-src 'self' http: https: data: blob:; frame-src 'self' http://localhost:47615; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OmniChat</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -182,7 +182,7 @@
       <div class="modal-head">
         <div>
           <h2>API key vault</h2>
-          <p>Optional. Free models work without any of these. Keys are encrypted on this computer with the system keychain. On Linux without a keyring they are stored as plain text.</p>
+          <p>Optional. Puter.js models work without any of these, on limited free or paid Puter credits. Keys are encrypted on this computer with the system keychain. On Linux without a keyring they are stored as plain text.</p>
         </div>
         <button type="button" class="icon-btn" id="settingsClose" title="Close"><i class="ph ph-x"></i></button>
       </div>
@@ -228,7 +228,7 @@
           <div class="model-chips" data-chips="groq" hidden></div>
         </fieldset>
         <fieldset data-tab="ollama" hidden>
-          <legend>Ollama, free models on this computer</legend>
+          <legend>Ollama, local models on this computer</legend>
           <label>Address<input type="text" name="ollamaUrl" spellcheck="false"></label>
           <p class="tool-note">No key and no limits. Nothing to install: open the model browser below to set it up and download a model. An Ollama you already have is used as it is.</p>
           <div class="key-check" data-provider="ollama"><button type="button" class="btn"><i class="ph ph-hard-drives"></i> Look for models</button><span role="status"></span></div>

@@ -3,6 +3,7 @@
 // Where Windows keeps Claude Code, and how to start it there.
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
 
 const list = (folder) => {
   try {
@@ -29,7 +30,8 @@ function cliPlaces({ home, env }) {
   const folders = [
     path.join(home, '.local', 'bin'),
     ...String(env.PATH || env.Path || '').split(';').filter(Boolean),
-    path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm')
+    path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm'),
+    path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Microsoft', 'WinGet', 'Links')
   ];
   return folders.flatMap((folder) => [
     path.join(folder, 'claude.exe'),
@@ -39,7 +41,19 @@ function cliPlaces({ home, env }) {
   ]);
 }
 
+// The PATH as it is now: an installer changes it, and a running app keeps the old one.
+function freshPath({ env }) {
+  const keys = ['HKCU\\Environment', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'];
+  const read = (key) => new Promise((resolve) => {
+    execFile('reg.exe', ['query', key, '/v', 'Path'], { windowsHide: true, timeout: 5000 }, (error, stdout) => {
+      resolve(error ? '' : /\sPath\s+REG_(?:EXPAND_)?SZ\s+(.*)/i.exec(stdout)?.[1].trim() || '');
+    });
+  });
+  const names = Object.fromEntries(Object.entries(env).map(([name, value]) => [name.toUpperCase(), value]));
+  return Promise.all(keys.map(read)).then((found) => found.join(';').replace(/%([^%;]+)%/g, (all, name) => names[name.toUpperCase()] ?? all));
+}
+
 const executable = 'claude.exe';
 const extraPath = () => [];
 
-module.exports = { desktopData, cliPlaces, executable, extraPath };
+module.exports = { desktopData, cliPlaces, executable, extraPath, freshPath };

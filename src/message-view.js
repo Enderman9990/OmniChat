@@ -3,7 +3,7 @@
 import { escapeHtml } from './dom.js';
 import { renderMarkdown, copyButton } from './markdown.js';
 
-export const HEAVY = '<span class="heavy">drains free credit fast</span>';
+export const HEAVY = '<span class="heavy">uses Puter credit fast</span>';
 export const badgeClass = (badge) => `badge badge-${badge.toLowerCase()}`;
 export const filePill = (name) => `<i class="ph ph-file-text"></i><span class="file-name">${escapeHtml(name)}</span>`;
 

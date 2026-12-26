@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
+const { childEnv: safeEnv } = require('../security');
 
 const SYSTEMS = { win32: './windows', darwin: './mac', linux: './linux' };
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -136,6 +137,11 @@ function describe(file, size) {
  * @param {{ platform?: string, home?: string, env?: object, start?: Function }} [options]
  *   given by the tests; the app uses this computer's own.
  */
+// How long a finished background task has to be followed by more writing, and the
+// longest a reply is held open for one.
+const FOLLOW_UP = 15000;
+const BACKGROUND = 10 * 60 * 1000;
+
 function createClaudeCode({ platform = process.platform, home = os.homedir(), env = process.env, start = spawn } = {}) {
   const system = SYSTEMS[platform] ? require(SYSTEMS[platform]) : null;
   const where = { home, env };
@@ -183,7 +189,10 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
 
   function command(args) {
     const { file } = locate();
-    const childEnv = { ...env };
+    // Claude Code gets its own settings and sign-in variables, not the rest of
+    // this computer's environment.
+    const theirs = Object.keys(env).filter((name) => /^(ANTHROPIC|CLAUDE|AWS|GOOGLE|CLOUD_ML|VERTEX|AZURE|NODE|NPM_CONFIG|GIT|SSH|MSYS)/i.test(name) || ['APPDIR', 'LD_LIBRARY_PATH', 'BROWSER', 'EDITOR'].includes(name));
+    const childEnv = safeEnv({}, theirs, env);
     // Said by a Claude Code that started this app; a new one would refuse.
     for (const name of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_CODE_CHILD_SESSION']) delete childEnv[name];
     // An AppImage's own folders would make the programs it starts, the browser
@@ -328,7 +337,18 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     return messages.slice(-200);
   }
 
-  async function status() {
+  // Pressed Look again: search afresh, the PATH as it is now included.
+  async function lookAgain() {
+    found = null;
+    const now = await system?.freshPath?.(where).catch(() => '');
+    if (now) {
+      const both = [env.PATH || env.Path, now].filter(Boolean).join(platform === 'win32' ? ';' : ':');
+      where.env = { ...env, PATH: both, ...(env.Path ? { Path: both } : {}) };
+    }
+  }
+
+  async function status(again) {
+    if (again) await lookAgain();
     if (!locate()) return { found: false };
     return { found: true, source: found.source, path: found.file, version: await version(), signedIn: await signedIn() };
   }
@@ -457,6 +477,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
   function finish(p, answer) {
     const { turn } = p;
     if (!turn) return;
+    clearTimeout(turn.wait);
     p.turn = null;
     p.seen = Date.now();
     clearTimeout(p.idle);
@@ -504,6 +525,19 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
       if (used) doing(used.name, { agent: true });
       return;
     }
+    // Work left running in the background: the reply is not over until it is,
+    // because Claude Code goes on writing when it finishes.
+    if (row.type === 'system' && row.subtype === 'task_started') return void turn.tasks.set(row.task_id, String(row.description || ''));
+    if (row.type === 'system' && row.subtype === 'task_notification') {
+      turn.tasks.delete(row.task_id);
+      // Should nothing more be written, the reply ends shortly after.
+      if (turn.held && !turn.tasks.size) {
+        clearTimeout(turn.wait);
+        turn.wait = setTimeout(() => { if (p.turn === turn) finish(p, turn.held); }, FOLLOW_UP);
+      }
+      return;
+    }
+    if (turn.held && (row.type === 'assistant' || row.type === 'stream_event')) clearTimeout(turn.wait);
     if (row.type === 'system' && row.status === 'compacting') return doing('compacting');
     if (row.type === 'system' && row.subtype === 'init') {
       p.id = row.session_id;
@@ -550,6 +584,13 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
         }
       }
     } else if (row.type === 'result') {
+      if (!row.is_error && turn.tasks.size) {
+        turn.held = { ok: true };
+        clearTimeout(turn.wait);
+        // Something such as a dev server never finishes, so the wait has an end.
+        turn.wait = setTimeout(() => { if (p.turn === turn) finish(p, turn.held); }, BACKGROUND);
+        return doing('background', { target: [...turn.tasks.values()].pop() });
+      }
       if (!row.is_error) return finish(p, { ok: true });
       const said = String(row.result || (row.errors || []).join('\n') || row.subtype);
       const signedOut = /not logged in|run \/login/i.test(said);
@@ -680,7 +721,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     return new Promise((resolve) => {
       const p = open(options);
       clearTimeout(p.idle);
-      p.turn = { event, ask, resolve, streamed: false, tools: new Map(), blocks: new Map() };
+      p.turn = { event, ask, resolve, streamed: false, tools: new Map(), tasks: new Map(), blocks: new Map() };
       p.options = options;
       p.message = content(String(options.prompt), options.files);
       p.write({ type: 'user', message: { role: 'user', content: p.message }, parent_tool_use_id: null, session_id: '' });

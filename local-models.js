@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { childEnv } = require('./security');
 
 const HOST = '127.0.0.1:11434';
 const WIN = process.platform === 'win32';
@@ -25,7 +26,7 @@ function createLocalModels({ dir, download, system = true, missingZstd = lacksZs
   // Starts one that is already here. An installed Ollama is used before a download.
   function serve(command) {
     return new Promise((resolve) => {
-      const started = spawn(command, ['serve'], { windowsHide: true, detached: !WIN, stdio: 'ignore', env: { ...process.env, OLLAMA_HOST: HOST } });
+      const started = spawn(command, ['serve'], { windowsHide: true, detached: !WIN, stdio: 'ignore', env: childEnv({ OLLAMA_HOST: HOST }, Object.keys(process.env).filter((name) => /^(OLLAMA|CUDA|HSA|ROCR)_/i.test(name))) });
       started.once('error', () => resolve(false));
       started.once('exit', () => { if (child === started) child = null; resolve(false); });
       started.once('spawn', async () => {
