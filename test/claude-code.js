@@ -280,7 +280,7 @@ async function ui(win) {
   await js(`await wait(600);`);
   // A Linux computer with no keyring is told so once, over everything: it would take the drag.
   const before = await widths();
-  const edge = await js(`$('#keyringOverlay').classList.remove('open'); const r = $('#ccResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 200) }`);
+  const edge = await js(`$('#keyringOverlay').style.display = 'none'; const r = $('#ccResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 200) }`);
   // Sent through the debugger: a hidden window drops ordinary mouse input.
   win.webContents.debugger.attach();
   const mouse = (type, x, buttons) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y: edge.y, button: 'left', buttons, clickCount: 1 });
@@ -316,7 +316,7 @@ async function ui(win) {
   // On a small screen the side pane would give up the width first, so it is put away.
   await js(`$('#ccPane').classList.remove('open'); $('#sidebar').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
   const narrow = await side();
-  const grip = await js(`$('#keyringOverlay').classList.remove('open'); const r = $('#sideResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 300) }`);
+  const grip = await js(`$('#keyringOverlay').style.display = 'none'; const r = $('#sideResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 300) }`);
   win.webContents.debugger.attach();
   const pull = (type, x, buttons) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y: grip.y, button: 'left', buttons, clickCount: 1 });
   await pull('mousePressed', grip.x, 1);
