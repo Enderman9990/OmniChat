@@ -788,7 +788,18 @@ async function run(win) {
   const area = (width, height) => ({ x: 0, y: 0, width, height });
   const is = (got, want) => (got.width === want[0] && got.height === want[1]) || got;
   check('a big screen opens a bigger window', is(size.opening(area(3840, 2112)), [2880, 1584]));
-  check('the app is drawn to suit the screen', JSON.stringify([size.zoom(area(1920, 1040)), size.zoom(area(2560, 1400)), size.zoom(area(1366, 728)), size.zoom(area(3840, 2112)), size.zoom(area(3840, 2112), 1000)]) === "[1.05,1.4,0.85,1.5,1]");
+  const drawn = (list) => JSON.stringify(list.map(([w, h]) => size.zoom(area(w, h))));
+  check('the app is drawn to suit the screen', drawn([[1920, 1040], [2560, 1400], [3840, 2112]]) === '[1.2,1.5,1.5]');
+  // Windows laptops and MacBooks, in the units left after the system's own scaling.
+  check('laptop screens are drawn larger', drawn([[1280, 672], [1366, 728], [1536, 816], [1707, 1019]]) === '[1.05,1.15,1.2,1.2]');
+  check('MacBook screens too', drawn([[1280, 700], [1440, 800], [1470, 850], [1512, 880], [1710, 1000], [1728, 1010]]) === '[1.1,1.2,1.2,1.2,1.2,1.2]');
+  check('nothing is ever drawn tiny', JSON.stringify([size.zoom(area(1280, 672), 880, 'auto', 1, 620), size.zoom(area(1024, 552)), size.zoom(area(3840, 2112), 1000)]) === '[1,1,1]');
+  check('on a laptop Auto is the same as Large', [[1280, 672], [1366, 728], [1470, 850], [1920, 1023]].every(([w, h]) => size.zoom(area(w, h)) === size.zoom(area(w, h), w, 'large', 1, h)));
+  // Whatever the screen or window, enlarging never leaves too little room.
+  const cramped = [[1024, 600], [1280, 672], [1366, 728], [1440, 800], [1600, 860], [1680, 1010], [1920, 1023], [1920, 1160], [2560, 1400], [3440, 1400], [3840, 2112]]
+    .flatMap(([w, h]) => [1, 0.75, 0.5].map((part) => [w, h, Math.min(w, Math.max(880, Math.round(w * part))), Math.min(h, Math.max(552, Math.round(h * part)))]))
+    .filter(([w, h, width, height]) => { const z = size.zoom(area(w, h), width, 'auto', 1, height); return z < 1 || (z > 1 && (width / z < 1080 || height / z < 620)); });
+  check('nothing is squeezed at any resolution', cramped.length === 0 || cramped);
   check('a usual screen keeps at least the usual size', is(size.opening(area(1920, 1040)), [1440, 820]));
   check('a small screen is not overfilled', is(size.opening(area(1024, 728)), [1024, 728]));
   check('a window too big for its screen is pulled inside', JSON.stringify(size.inside({ x: 900, y: 50, width: 1440, height: 820 }, area(1280, 680))) === '{"width":1280,"height":680,"x":0,"y":0}' || 'wrong');

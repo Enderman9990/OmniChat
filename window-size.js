@@ -24,12 +24,13 @@ function inside(bounds, area) {
 
 const SIZES = { small: 0.85, normal: 1, large: 1.2 };
 
-// How large to draw the app: the chosen size, or by itself bigger on big
-// screens and a little smaller on small ones. Never so large that a narrow
-// window stops fitting.
+// How large to draw the app: the chosen size, or by itself the same as Large,
+// which reads well on a laptop, and more on screens with room to spare. Never
+// below full size, and held back where Large would squeeze the layout.
 function zoom(area, width = area.width, size = 'auto', custom = 1, height = area.height) {
   const chosen = size === 'custom' ? Math.max(0.7, Math.min(1.6, Number(custom) || 1)) : SIZES[size];
-  const wanted = chosen || Math.max(0.85, Math.min(1.5, area.width / 1800, area.height / 990));
+  const wanted = chosen || Math.max(SIZES.large, Math.min(1.5, area.width / 1600, area.height / 850));
+  // What is larger than full is held back to what still fits the window.
   const fits = Math.max(Math.min(wanted, 1), Math.min(width / 1100, height / 640));
   return Math.round(Math.min(wanted, fits) * 20) / 20;
 }
