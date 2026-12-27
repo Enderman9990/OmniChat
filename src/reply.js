@@ -14,6 +14,7 @@ const PERSONAS = {
   creative: 'You are an imaginative creative partner. Offer vivid, original ideas and fresh angles, and avoid clichés.',
   coder: 'You are a senior software engineer. Give correct, production-ready code, name trade-offs and edge cases briefly, and prefer the simplest design that works.'
 };
+const SAME_LANGUAGE = 'Reply in the user\'s language unless asked otherwise.';
 // Code mode is for building things; chat mode is for talking.
 const MODE_PROMPTS = {
   code: 'You are in code mode: the user is building software. Give working, complete code. When asked for a program or script (Python, C, C++ or Java), put the whole program in one fenced code block tagged with its language: the app opens it and runs it itself, so do not save it to a file, run it with a tool or ask the user to open it. Use the file tools when the user asks for files or works on an existing or multi-file project; then read a file before changing it. Keep the explanation short.',
@@ -74,7 +75,7 @@ function historyFor(chat, reply, entry) {
   const folder = chat.folder && `The user shared the folder "${chat.folder.name}". Use these files to answer.\n\n${withFiles('', chat.folder.files)}`;
   const latest = (role) => before.findLast((m) => m.role === role)?.content;
   const coding = app.prefs.mode !== 'chat' || wantsCode(latest('user') || '', latest('assistant'));
-  const system = [MODE_PROMPTS[app.prefs.mode] || MODE_PROMPTS.code, coding && ONLY_BUILT_IN, systemPrompt(), projectPrompt(chat), folder].filter(Boolean).join('\n\n');
+  const system = [MODE_PROMPTS[app.prefs.mode] || MODE_PROMPTS.code, coding && ONLY_BUILT_IN, SAME_LANGUAGE, systemPrompt(), projectPrompt(chat), folder].filter(Boolean).join('\n\n');
   if (system) history.unshift({ role: 'system', content: system });
   return history;
 }

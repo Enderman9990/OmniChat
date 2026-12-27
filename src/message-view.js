@@ -45,12 +45,12 @@ export function messageMarkup(message, { shown, editing, voted, cheaper }) {
     if (editing) {
       return `<div class="bubble editing">
         ${images ? `<div class="msg-images">${images}</div>` : ''}
-        <textarea class="edit-input">${escapeHtml(message.content)}</textarea>
+        <textarea class="edit-input" dir="auto">${escapeHtml(message.content)}</textarea>
         <div class="edit-row"><button class="btn" data-action="cancel-edit">Cancel</button><button class="btn primary" data-action="save-edit">Resend</button></div>
       </div>`;
     }
     return `${images ? `<div class="msg-images">${images}</div>` : ''}${docs}
-      ${message.content ? `<div class="bubble">${escapeHtml(message.content)}</div>` : ''}
+      ${message.content ? `<div class="bubble" dir="auto">${escapeHtml(message.content)}</div>` : ''}
       <div class="msg-actions">${copyButton()}${action('edit', 'ph-pencil-simple', 'Edit and resend')}${action('fork', 'ph-git-fork', 'Branch')}</div>`;
   }
 
@@ -62,7 +62,7 @@ export function messageMarkup(message, { shown, editing, voted, cheaper }) {
     body = '<div class="thinking" aria-label="Thinking"><span></span><span></span><span></span><span></span><span></span></div><small class="waiting" role="status"></small>';
   } else {
     const text = streaming ? message.content.slice(0, shown) : message.content;
-    body = `<div class="reply"><div class="markdown">${renderMarkdown(text)}</div></div>`;
+    body = `<div class="reply"><div class="markdown" dir="auto">${renderMarkdown(text)}</div></div>`;
   }
   const notes = [
     message.error ? `<div class="error-card"><i class="ph-fill ph-warning-circle"></i><span>${escapeHtml(message.error)}</span></div>${fallbackButton(cheaper)}` : '',

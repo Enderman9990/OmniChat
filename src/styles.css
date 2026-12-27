@@ -15,7 +15,7 @@
   --faint: #7C8390;
   --accent: #5B86FF;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', sans-serif;
+  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
   --side-w: clamp(210px, 21vw, 300px);
   color-scheme: dark;
@@ -284,13 +284,14 @@ kbd {
 .markdown h1 { font-size: 20px; }
 .markdown h2 { font-size: 17px; }
 .markdown h3, .markdown h4 { font-size: 15px; }
-.markdown ul, .markdown ol { padding-left: 22px; }
+.markdown ul, .markdown ol { padding-inline-start: 22px; }
+.markdown :not(pre) > code { direction: ltr; unicode-bidi: isolate; }
 .markdown li + li { margin-top: 0.25em; }
 .markdown a { color: var(--accent); text-underline-offset: 3px; }
-.markdown blockquote { border-left: 2px solid rgba(255, 255, 255, 0.16); padding-left: 12px; color: var(--muted); }
+.markdown blockquote { border-inline-start: 2px solid rgba(255, 255, 255, 0.16); padding-inline-start: 12px; color: var(--muted); }
 .markdown hr { border: 0; border-top: 1px solid var(--line); }
 .markdown table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 13px; }
-.markdown th, .markdown td { border: 1px solid var(--line); padding: 5px 11px; text-align: left; }
+.markdown th, .markdown td { border: 1px solid var(--line); padding: 5px 11px; text-align: start; }
 .markdown th { background: var(--side); font-weight: 600; }
 .markdown :not(pre) > code { font: 0.87em var(--mono); background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
 

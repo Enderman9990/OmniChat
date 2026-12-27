@@ -77,6 +77,25 @@ async function run(win) {
   check('and goes out when the reply ends', await js(`return $('#queuedChip').hidden && $$('.message.user').length===2 && $$('.message.assistant').length===2`));
   await js(`$('#newChatBtn').click();`);
 
+  // Every language: the model is told, the text runs the right way, and the computer's own fonts draw it.
+  await send('مرحبا بالعالم');
+  check('the model is told to answer in the same language', await js(`return window.sent[0].content.includes("Reply in the user's language unless asked otherwise.") || window.sent[0].content`));
+  check('Arabic runs right to left and English left to right', await js(`const dir=(e)=>getComputedStyle(e).direction;return dir($$('.message.user .bubble').at(-1))==='rtl' && dir($$('.message.assistant .markdown').at(-1))==='ltr'`));
+  await js(`window.realChat=window.puter.ai.chat;window.puter.ai.chat=async()=>(async function*(){yield{text:'\\u0060\\u0060\\u0060js\\nlet a = 1;\\n\\u0060\\u0060\\u0060\\n\\nשלום עולם\\n\\n- אחד'}})();`);
+  await send('שלום');
+  check('a Hebrew reply runs right to left around left to right code', await js(`const last=$$('.message.assistant .markdown').at(-1);const dir=(s)=>getComputedStyle(last.querySelector(s)).direction;return (getComputedStyle(last).direction==='rtl' && dir('pre')==='ltr' && dir('li')==='rtl') || last.outerHTML.slice(0,300)`));
+  check('the message box follows what is typed', await js(`const box=$('#input');const typed=(t)=>{box.value=t;box.dispatchEvent(new Event('input'));return getComputedStyle(box).direction};const got=[typed('یہ اردو ہے'),typed('plain English'),typed('')].join();return got==='rtl,ltr,ltr' || got`));
+  check('the fonts fall back to the system ones, with none bundled', await js(`const root=getComputedStyle(document.documentElement);return /-apple-system,\\s*BlinkMacSystemFont,\\s*'Segoe UI Variable'/.test(root.getPropertyValue('--sans')) && root.getPropertyValue('--mono').trim().endsWith('monospace')`));
+  const missing = await js(`const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');const stack=getComputedStyle(document.body).fontFamily;
+    const draw=(t)=>{g.clearRect(0,0,64,64);g.font='32px '+stack;g.fillStyle='#000';g.fillText(t,8,44);return c.toDataURL()};
+    const none=[draw('\\u{10FFFD}'),draw('\\u0378'),draw('')];
+    const samples={Latin:'ñ',Cyrillic:'Ж',Greek:'Ω',Arabic:'ع',Hebrew:'ש',Urdu:'ے',Hindi:'ह',Bengali:'ব',Punjabi:'ਪ',Gujarati:'ગ',Odia:'ଓ',Tamil:'த',Telugu:'త',Kannada:'ಕ',Malayalam:'മ',Sinhala:'ස',Thai:'ก',Lao:'ລ',Burmese:'မ',Khmer:'ខ',Tibetan:'བ',Georgian:'ქ',Armenian:'Հ',Amharic:'አ',Chinese:'语',Japanese:'あ',Korean:'한',Mongolian:'ᠮ',Thaana:'ދ',Cherokee:'Ꭰ'};
+    return Object.keys(samples).filter((name)=>none.includes(draw(samples[name])))`);
+  console.log('NOTE scripts this computer has no font for:', missing.join(', ') || 'none');
+  const major = ['Latin', 'Cyrillic', 'Greek', 'Arabic', 'Hebrew', 'Urdu', 'Hindi', 'Bengali', 'Tamil', 'Thai', 'Chinese', 'Japanese', 'Korean'];
+  if (process.platform !== 'linux') check('the major scripts are drawn by system fonts', !major.some((name) => missing.includes(name)) || missing);
+  await js(`window.puter.ai.chat=window.realChat;$('#newChatBtn').click();`);
+
   await send('hello FAILME');
   check('fallback offered', await js(`return $('.fallback')?.textContent.includes('haiku') || $('.thread').innerText`));
   await js(`$('.fallback').click();await wait(3000);`);

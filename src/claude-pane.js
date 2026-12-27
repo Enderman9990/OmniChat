@@ -109,8 +109,8 @@ function liveBody(tab) {
 
 function sideThread(tab) {
   const thread = $('#ccPaneBody .cc-side-thread');
-  thread.innerHTML = tab.history.map((turn) => `<div class="message user"><div class="bubble">${escapeHtml(turn.question)}</div></div>
-    <div class="message assistant"><div class="markdown">${turn.response === null ? '<em>Thinking…</em>' : renderMarkdown(turn.response)}</div></div>`).join('')
+  thread.innerHTML = tab.history.map((turn) => `<div class="message user"><div class="bubble" dir="auto">${escapeHtml(turn.question)}</div></div>
+    <div class="message assistant"><div class="markdown" dir="auto">${turn.response === null ? '<em>Thinking…</em>' : renderMarkdown(turn.response)}</div></div>`).join('')
     || '<p class="cc-none">Ask something on the side. It uses what this chat knows and is not added to it.</p>';
   thread.scrollTop = thread.scrollHeight;
 }

@@ -93,13 +93,13 @@ function build() {
         <button class="btn" type="button" id="ccAddDir"><i class="ph ph-folders"></i> Give another folder</button>
         <span class="cc-dirs" id="ccDirs"></span>
       </div></div>
-      <div class="cc-aside" id="ccAside" hidden><div class="cc-aside-head"><i class="ph-fill ph-chat-circle-dots"></i><strong></strong><span class="cc-space"></span><button class="icon-btn" type="button" id="ccAsideClose" title="Close"><i class="ph ph-x"></i></button></div><div class="markdown"></div></div>
+      <div class="cc-aside" id="ccAside" hidden><div class="cc-aside-head"><i class="ph-fill ph-chat-circle-dots"></i><strong></strong><span class="cc-space"></span><button class="icon-btn" type="button" id="ccAsideClose" title="Close"><i class="ph ph-x"></i></button></div><div class="markdown" dir="auto"></div></div>
       <div class="cc-doing" id="ccDoing" role="status" hidden><button type="button" title="Show what is being written beside the chat"><i></i><span></span></button><em></em></div>
       <div class="slash-menu cc-commands" id="ccCommands" role="listbox"></div>
       <div class="folder-chip queued-chip" id="ccQueued" hidden><i class="ph-fill ph-clock"></i><span></span><button type="button" id="ccQueuedSend" title="Send now"><i class="ph ph-arrow-circle-up"></i></button><button type="button" id="ccQueuedRemove" title="Remove queued message"><i class="ph ph-x"></i></button></div>
       <div class="dock spot">
         <div class="cc-files" id="ccFiles"></div>
-        <textarea id="ccInput" rows="1" placeholder="Ask Claude Code"></textarea>
+        <textarea id="ccInput" dir="auto" rows="1" placeholder="Ask Claude Code"></textarea>
         <div class="dock-row cc-row">
           <button class="icon-btn" type="button" id="ccAttach" title="Attach files or pictures"><i class="ph ph-paperclip"></i></button>
           <input type="file" id="ccPick" multiple hidden>
@@ -285,7 +285,7 @@ function reply(message) {
     if (part.tool?.verb === 'Update to-dos') todos = part.tool;
     else if (part.text === undefined) run.push(part);
     else if (part.text.trim()) {
-      html += `${steps(run)}<div class="reply"><div class="markdown">${renderMarkdown(part.text)}</div></div>`;
+      html += `${steps(run)}<div class="reply"><div class="markdown" dir="auto">${renderMarkdown(part.text)}</div></div>`;
       run = [];
     }
   }
@@ -320,7 +320,7 @@ const actions = (list) => `<div class="msg-actions">${list.map(([action, icon, l
 const textOf = (message) => message.text ?? message.parts.filter((part) => part.text).map((part) => part.text).join('\n\n');
 
 const bubble = (message, i) => (message.role === 'user'
-  ? `<div class="message user" data-i="${i}"><div class="bubble">${escapeHtml(message.text)}</div>${actions([['edit', 'ph-pencil-simple', 'Edit'], ['copy', 'ph-copy', 'Copy']])}</div>`
+  ? `<div class="message user" data-i="${i}"><div class="bubble" dir="auto">${escapeHtml(message.text)}</div>${actions([['edit', 'ph-pencil-simple', 'Edit'], ['copy', 'ph-copy', 'Copy']])}</div>`
   : `<div class="message assistant" data-i="${i}"><div class="cc-reply">${reply(message)}</div>${busy && i === messages.length - 1 ? ''
     : actions([['copy', 'ph-copy', 'Copy'], ...(i === messages.length - 1 ? [['retry', 'ph-arrows-clockwise', 'Try again']] : [])])}</div>`);
 
