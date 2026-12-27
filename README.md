@@ -67,7 +67,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Summarizes articles:** send a link to get the key points
 - **The MCP button** holds the permissions and your servers, with a separate set for **Chat**, **Code** and **Claude Code**
 - **Add MCP servers** in the usual `mcpServers` format (stdio servers); they start with the app, so the first message does not wait for them
-- **Permissions:** Ask first (default), Auto, Full access, Read only (reads any file on the computer, changes nothing) or Off. Each file change is shown as a diff before you allow it
+- **Permissions:** Ask first (default), Auto, Full access, Read only (reads the workspace and asks before reading anything else, changes nothing) or Off. Each file change is shown as a diff before you allow it
 - Each command request carries a risk badge. For deletes, OmniChat lists the files that would go, with counts and sizes, and grades it **medium** (rebuildable, like `node_modules` or logs), **high** or **critical** (outside the workspace, the whole workspace, git history or over 100 files). It is a guide, so still read what you allow
 - Deleting is allowed in every mode except Read only. In **Full access** it happens without asking. Formatting or wiping a drive is always refused
 - **Undo:** OmniChat copies a file before the AI changes or deletes it, and the chat shows an **Undo** button. It covers file writes and delete commands of up to 100 MB or 2,000 files, and the last 50 changes. It does not cover files changed some other way by a command or an MCP server; the Allow window says when a delete has no undo

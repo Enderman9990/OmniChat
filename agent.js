@@ -407,7 +407,8 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
     if (rule === 'deny') throw new Error('Tools are read only. Nothing can be changed.');
     if (rule === 'ask' && !await ask({ ...details, ...owned() })) throw new Error('The user did not allow this.');
   }
-  // Read only looks anywhere and changes nothing; other modes ask outside the workspace.
+  // Outside the workspace every mode but Full access asks, Read only too: what is
+  // read can be sent out again by a web address a page tells the model to open.
   const look = (inside, details) => need('read', inside, details);
   function changes() {
     if (mode() === 'read') throw new Error('Tools are read only. Nothing can be changed.');
@@ -592,12 +593,10 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
     for (const field of ['mode', 'chatMode']) {
       const wanted = change[field];
       if (!MODES.includes(wanted) || wanted === state[field]) continue;
-      const looser = MODES.indexOf(wanted) > Math.max(MODES.indexOf(state[field]), MODES.indexOf(DEFAULT_MODE))
-        || (wanted === 'read' && state[field] !== 'full');
+      const looser = MODES.indexOf(wanted) > Math.max(MODES.indexOf(state[field]), MODES.indexOf(DEFAULT_MODE));
       const text = {
         full: 'Full access: commands, files anywhere and MCP tools run without asking, including ones that delete. Deleted files may not be recoverable, and a web page the model reads could trick it into running something.',
-        auto: 'Auto: files inside the workspace are written without asking. Commands, apps and MCP tools still ask.',
-        read: 'Read only: any file on this computer can be read without asking, and nothing is changed. The model can also reach the web, so a page it reads could trick it into sending out what it read.'
+        auto: 'Auto: files inside the workspace are written without asking. Commands, apps and MCP tools still ask.'
       }[wanted];
       const title = `Allow more without asking in ${field === 'chatMode' ? 'Chat' : 'Code'}?`;
       if (!looser || await ask({ title, text })) state[field] = wanted;

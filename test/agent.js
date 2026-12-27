@@ -212,13 +212,17 @@ app.whenReady().then(async () => {
 
     await agent.set({ mode: 'read' });
     fs.writeFileSync(path.join(root, 'elsewhere.txt'), 'outside the workspace');
-    const quiet = asked.length;
-    check('read only reads anywhere without asking', (await call('read_file', { path: path.join(root, 'elsewhere.txt') })).output === 'outside the workspace' && (await call('list_files', { path: root })).ok && asked.length === quiet);
+    let quiet = asked.length;
+    check('read only reads the workspace without asking', (await call('read_file', { path: 'hello.txt' })).ok && (await call('list_files', {})).ok && asked.length === quiet);
     answer = false;
-    await agent.set({ mode: 'review' });
-    check('entering read only needs a yes', (await agent.set({ mode: 'read' })).mode === 'review');
+    const unread = await call('read_file', { path: path.join(root, 'elsewhere.txt') });
+    check('read only asks before reading elsewhere, and a no keeps the file unread', !unread.ok && !unread.output.includes('outside the workspace') && asked.length === quiet + 1);
+    check('and before listing elsewhere', !(await call('list_files', { path: root })).ok && asked.length === quiet + 2);
     answer = true;
-    await agent.set({ mode: 'read' });
+    check('a yes reads it', (await call('read_file', { path: path.join(root, 'elsewhere.txt') })).output === 'outside the workspace');
+    await agent.set({ mode: 'review' });
+    quiet = asked.length;
+    check('entering read only needs no yes', (await agent.set({ mode: 'read' })).mode === 'read' && asked.length === quiet);
     check('read only changes nothing', !(await call('write_file', { path: 'r.txt', content: 'x' })).ok && !(await call('run_command', { command: 'echo hi' })).ok && (await agent.list()).length === 4);
     await agent.set({ mode: 'off' });
     check('off means no tools', (await agent.list()).length === 0 && !(await call('read_file', { path: 'hello.txt' })).ok);

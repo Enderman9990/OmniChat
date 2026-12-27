@@ -102,7 +102,7 @@ const SCOPES = {
   review: { read: 'workspace', write: 'ask', delete: 'ask', exec: 'ask', network: 'allow' },
   auto: { read: 'workspace', write: 'workspace', delete: 'ask', exec: 'ask', network: 'allow' },
   full: { read: 'allow', write: 'allow', delete: 'allow', exec: 'allow', network: 'allow' },
-  read: { read: 'allow', write: 'deny', delete: 'deny', exec: 'deny', network: 'allow' },
+  read: { read: 'workspace', write: 'deny', delete: 'deny', exec: 'deny', network: 'allow' },
   off: { read: 'deny', write: 'deny', delete: 'deny', exec: 'deny', network: 'deny' }
 };
 // 'allow', 'ask' or 'deny'. An unknown mode gets the most careful one.

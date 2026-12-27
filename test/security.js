@@ -95,6 +95,7 @@ function scopes() {
   const { decide, RUNS_BY_ITSELF, validArgs } = security;
   ok(decide('review', 'write') === 'ask' && decide('auto', 'write', true) === 'allow' && decide('auto', 'write', false) === 'ask' && decide('auto', 'delete') === 'ask' && decide('auto', 'exec') === 'ask', 'write, delete and run are asked about separately');
   ok(['write', 'delete', 'exec'].every((scope) => decide('read', scope) === 'deny') && ['read', 'write', 'delete', 'exec', 'network'].every((scope) => decide('off', scope) === 'deny') && decide('nonsense', 'exec') === 'ask', 'read only changes nothing, off does nothing');
+  ok(decide('read', 'read', true) === 'allow' && ['review', 'auto', 'read'].every((mode) => decide(mode, 'read', false) === 'ask'), 'only full access reads outside the workspace without asking');
   ok(RUNS_BY_ITSELF.test('.git/hooks/pre-commit') && RUNS_BY_ITSELF.test('a\\.vscode\\tasks.json') && !RUNS_BY_ITSELF.test('src/git.js'), 'files that run by themselves are known');
   ok(validArgs('claude:file', ['a', 'b']) && !validArgs('claude:file', ['a', 2]) && !validArgs('claude:file', ['a', 'b', 'c']) && !validArgs('shell:run', []) && !validArgs('__proto__', []), 'a request of the wrong shape or an unlisted channel is refused');
 }
