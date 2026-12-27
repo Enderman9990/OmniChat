@@ -296,6 +296,11 @@ async function ui(win) {
   const widths = () => js(`return [$('#ccPane').getBoundingClientRect().width, $('.main').getBoundingClientRect().width]`);
   await js(`await wait(600);`);
   // A Linux computer with no keyring is told so once, over everything: it would take the drag.
+  // A build machine's screen is small, and at full size the panes have no width
+  // to trade, so these drags are done with the app drawn smaller.
+  const zoomWas = win.webContents.getZoomFactor();
+  win.webContents.setZoomFactor(0.7);
+  await js(`await wait(700); $('#ccPane').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
   const before = await widths();
   const edge = await js(`$('#keyringOverlay').style.display = 'none'; const r = $('#ccResize').getBoundingClientRect(); return { x: Math.round(r.left + 3), y: Math.round(r.top + 200) }`);
   // Sent through the debugger: a hidden window drops ordinary mouse input.
@@ -348,6 +353,8 @@ async function ui(win) {
   await js(`$('#sideResize').dispatchEvent(new MouseEvent('dblclick')); $('#sidebar').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
   const back = () => js(`$('#ccPane').classList.add('open'); $('#sidebar').getBoundingClientRect(); document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless */ } }); await wait(300);`);
   check('a double click puts it back', Math.abs((await side())[0] - narrow[0]) <= 2 || await side());
+  win.webContents.setZoomFactor(zoomWas);
+  await js(`await wait(700);`);
   await back();
   check('the text box stays inside the window beside the pane', await js(`const r = $('#cc .dock').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= $('#ccPane').getBoundingClientRect().left + 1 || [r.bottom, innerHeight, r.right]`));
   await shot('claude-btw');
