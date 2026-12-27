@@ -20,13 +20,13 @@ const { library } = require('./library');
 const { createLocalModels } = require('./local-models');
 const windowSize = require('./window-size');
 const keyring = require('./keyring');
+const { createSplash } = require('./splash');
 const vault = require('./vault');
 const spotify = require('./spotify').createSpotify();
 
 // A desktop Chromium does not know is given no keyring, even with one installed.
-if (process.platform === 'linux' && !app.commandLine.hasSwitch('password-store')) {
-  const store = keyring.store(process.env);
-  if (store) app.commandLine.appendSwitch('password-store', store);
+if (process.platform === 'linux' && !app.commandLine.hasSwitch('password-store') && keyring.desktop(process.env) === 'other') {
+  app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
 }
 let sizing = { size: 'auto', scale: 1 };
 let resize = () => {};
@@ -512,7 +512,16 @@ handleWindowControl('window:size', (_window, size, scale) => {
   sizing = { size: String(size), scale: Number(scale) };
   resize();
 });
-handleWindowControl('keyring:status', () => vault.status());
+handleWindowControl('keyring:status', () => {
+  const found = vault.status();
+  return found && { desktop: found.desktop, wallet: found.wallet, command: found.command, canInstall: !!found.run };
+});
+// The command is worked out here; the page only says yes.
+handleWindowControl('keyring:install', () => new Promise((resolve) => {
+  const run = vault.status()?.run;
+  if (!run) return resolve(false);
+  require('node:child_process').execFile(run[0], run.slice(1), { timeout: 600000, maxBuffer: 1 << 24 }, (error) => resolve(!error));
+}));
 // A backup that holds keys is written here, after a yes, so readable keys never
 // reach the page.
 handleWindowControl('backup:save', async (win, text) => {
@@ -1054,6 +1063,7 @@ let updating = false;
 async function installUpdate(win) {
   if (updating) return { status: 'busy' };
   updating = true;
+  let splash = null;
   try {
     const fetcher = (url, options) => net.fetch(url, options);
     const target = updater.installTarget({
@@ -1062,12 +1072,17 @@ async function installUpdate(win) {
     const update = await updater.findUpdate(app.getVersion(), fetcher, target?.asset);
     if (!update) return { status: 'latest' };
     if (!target) return { status: 'manual', version: update.version };
-    const onProgress = (percent) => win.webContents.send('update:progress', percent);
+    // Windows shows its own starting screen once the new exe unpacks.
+    const onProgress = (percent) => {
+      win.webContents.send('update:progress', percent);
+      if (process.platform !== 'win32') (splash ||= createSplash()).progress(percent);
+    };
     await updater.install(update, target, fetcher, onProgress, process.argv.slice(1));
     saveLogin();
     setTimeout(() => app.quit(), 300);
     return { status: 'restarting' };
   } catch (error) {
+    splash?.close();
     return { status: 'error', message: error.message };
   } finally {
     updating = false;
@@ -1123,6 +1138,8 @@ async function removeOldCopies() {
 app.whenReady().then(async () => {
     // Without an Edit menu, macOS has no copy, paste or quit shortcuts.
     Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    // Up until the window is ready. The portable exe shows the same on Windows.
+    const splash = app.isPackaged && process.platform !== 'win32' ? createSplash() : null;
     try {
       await startServer();
     } catch (error) {
@@ -1135,6 +1152,7 @@ app.whenReady().then(async () => {
     // macOS takes its Dock icon from the app bundle, which a source run lacks.
     if (isMac && !app.isPackaged) app.dock.setIcon(ICON);
     createWindow();
+    if (splash) mainWindow.once('ready-to-show', () => splash.close());
     // A copy set up from the app comes back by itself.
     getLocalModels().start({ ownOnly: true }).catch(() => {});
     // MCP servers start now, so the first message does not wait for them.

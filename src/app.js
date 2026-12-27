@@ -773,7 +773,7 @@ const isOpen = (selector) => $(selector).classList.contains('open');
 
 // Every dialog has the class "overlay". These two ask something, and are only
 // closed by answering.
-const QUESTIONS = '#closeOverlay';
+const QUESTIONS = '#keyringOverlay, #closeOverlay';
 const openDialogs = () => [...document.querySelectorAll('.overlay.open')].filter((el) => !el.matches(QUESTIONS));
 
 function closeOverlays() {
@@ -1086,7 +1086,8 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     setCanvasOpen(!isCanvasOpen());
   } else if (event.key === 'Escape') {
-    if (isOpen('#closeOverlay')) closeChoice('cancel');
+    if (isOpen('#keyringOverlay')) $('#keyringLater').click();
+    else if (isOpen('#closeOverlay')) closeChoice('cancel');
     else if (openDialogs().length || ['#projectMenu', '#modelMenu', '#modelMenuB', '#drawer'].some(isOpen)) {
       closeOverlays();
       toggleProjectMenu(false);

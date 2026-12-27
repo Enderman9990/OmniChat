@@ -31,11 +31,9 @@ function open(value) {
   }
 }
 
-// On Linux, whether a keyring really encrypts and decrypts. Null elsewhere.
+// Null when keys can be encrypted here; otherwise how to get a keyring.
 function status() {
-  if (process.platform !== 'linux') return null;
-  const sealed = seal('check');
-  return !!sealed && open(sealed) === 'check';
+  return process.platform === 'linux' && !usable() ? require('./keyring').plan(process.env) : null;
 }
 
 module.exports = { PREFIX, seal, open, status };

@@ -123,7 +123,7 @@ const CHANNELS = {
   'app:close-answer': 's?', 'app:version': '', 'app:notify': 's s?', 'app:configure': 'o',
   'file:answer': 's b', 'backup:save': 's',
   'spotify:state': '', 'spotify:control': 's n?', 'spotify:cover': '', 'spotify:listen': '',
-  'keyring:status': '', 'auth:browser': '',
+  'keyring:status': '', 'keyring:install': '', 'auth:browser': '',
   'ollama:status': '', 'ollama:start': '', 'ollama:cancel': '', 'ollama:setup': '', 'ollama:library': '',
   'agent:info': '', 'agent:list': 's?', 'agent:call': 's o? s? s?', 'agent:cancel': 's?', 'agent:undo': 's', 'agent:set': 'o', 'agent:workspace': '',
   'files:use': 's?', 'files:list': '', 'files:read': 's', 'files:write': 's s x?', 'files:editors': '', 'files:open': 's a?',

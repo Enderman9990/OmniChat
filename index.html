@@ -182,7 +182,7 @@
       <div class="modal-head">
         <div>
           <h2>API key vault</h2>
-          <p>Optional. Puter.js models work without any of these, on limited free or paid Puter credits. <span id="keyStore">Keys are encrypted on this computer with the system keychain. On Linux without a keyring they are stored as plain text.</span></p>
+          <p>Optional. Puter.js models work without any of these, on limited free or paid Puter credits. Keys are encrypted on this computer with the system keychain. On Linux without a keyring they are stored as plain text.</p>
         </div>
         <button type="button" class="icon-btn" id="settingsClose" title="Close"><i class="ph ph-x"></i></button>
       </div>
@@ -330,6 +330,25 @@
         <span class="spacer"></span>
         <button type="button" class="btn" id="closeQuit"><i class="ph ph-power"></i> Quit</button>
         <button type="button" class="btn primary" id="closeTray"><i class="ph ph-tray"></i> Minimize to tray</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="keyringOverlay">
+    <div class="modal closing" role="dialog" aria-label="Protect your API keys">
+      <div class="modal-head">
+        <div><h2><i class="ph-fill ph-key"></i>Protect your API keys</h2></div>
+        <button type="button" class="icon-btn" id="keyringLater" title="Not now"><i class="ph ph-x"></i></button>
+      </div>
+      <div class="modal-body">
+        <p id="keyringText"></p>
+        <div class="keyring-command" id="keyringRow"><code id="keyringCommand"></code><button type="button" class="icon-btn" id="keyringCopy" title="Copy the command"><i class="ph ph-copy"></i></button></div>
+        <p class="tool-note">Then log out and back in, and open OmniChat again.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="keyringNever">Don't ask again</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn primary" id="keyringInstall"><i class="ph ph-download-simple"></i> Install it for me</button>
       </div>
     </div>
   </div>

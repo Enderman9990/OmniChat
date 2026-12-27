@@ -1,9 +1,8 @@
 'use strict';
 
-// Linux keyrings: the right one is chosen, and the key vault says whether one
-// works. KEYRING=none or KEYRING=present says which the real computer should be.
-'use strict';
-
+// The keyring prompt: nothing on a computer that can encrypt keys, help on a
+// Linux computer that cannot. KEYRING=none or KEYRING=present says which the
+// real computer should be; without it the real result is only reported.
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -27,23 +26,42 @@ app.once('browser-window-created', (_event, win) => {
   win.webContents.once('did-finish-load', async () => {
     try {
       const js = (code) => win.webContents.executeJavaScript(`(async()=>{const $=(s)=>document.querySelector(s);${code}})()`);
+      const shown = () => js("return $('#keyringOverlay').classList.contains('open')");
+      const reload = async () => {
+        const loaded = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
+        win.webContents.reload();
+        await loaded;
+        await wait(2500);
+      };
       await wait(2500);
-      const vault = require(path.join(root, 'vault.js'));
-      const real = vault.status();
-      if (process.env.KEYRING === 'none') check('a computer without a keyring is told so', real === false);
-      else if (process.env.KEYRING === 'present') check('a keyring is found and encrypts', real === true);
-      else if (process.platform !== 'linux') check('only Linux is checked', real === null);
-      else console.log('NOTE keyring works here:', real);
-      check('there is no keyring prompt', await js("return $('#keyringOverlay') === null") === true);
 
-      const { store } = require(path.join(root, 'keyring.js'));
-      const has = (...bins) => (bin) => bins.includes(bin);
-      check('an unknown desktop is pointed at a keyring', store({ XDG_CURRENT_DESKTOP: 'i3' }, has()) === 'gnome-libsecret' && store({}, has()) === 'gnome-libsecret');
-      check('a known desktop is left alone', store({ XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' }, has()) === '' && store({ XDG_CURRENT_DESKTOP: 'XFCE' }, has()) === '');
-      check('KDE keeps KWallet', store({ XDG_CURRENT_DESKTOP: 'KDE' }, has('kwalletd6', 'gnome-keyring-daemon')) === '');
-      check('KDE without KWallet uses the keyring it has', store({ XDG_CURRENT_DESKTOP: 'KDE' }, has('gnome-keyring-daemon')) === 'gnome-libsecret');
-      const text = await js("return $('#keyStore').textContent");
-      check('the key vault says what was found', real === null ? text.includes('system keychain') : text.includes(real ? 'your system keyring' : 'No working keyring') || text);
+      const real = await shown();
+      if (process.env.KEYRING === 'none') check('a computer without a keyring gets the prompt', real === true);
+      else if (process.env.KEYRING === 'present' || process.platform !== 'linux') check('a computer with a keyring gets no prompt', real === false);
+      else console.log('NOTE prompt shown here:', real);
+
+      const { desktop, plan } = require(path.join(root, 'keyring.js'));
+      check('the desktop is recognised', desktop({ XDG_CURRENT_DESKTOP: 'KDE' }) === 'kde' && desktop({ XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' }) === 'gnome'
+        && desktop({ XDG_CURRENT_DESKTOP: 'XFCE' }) === 'gnome' && desktop({ XDG_CURRENT_DESKTOP: 'i3' }) === 'other' && desktop({}) === 'other');
+      const has = (...bins) => (bin) => (bins.includes(bin) ? `/usr/bin/${bin}` : '');
+      const kde = plan({ XDG_CURRENT_DESKTOP: 'KDE' }, has('dnf', 'pkexec'));
+      check('KDE is offered KWallet', kde.command === 'sudo dnf install -y kwalletmanager5' && kde.run[0] === '/usr/bin/pkexec');
+      const other = plan({ XDG_CURRENT_DESKTOP: 'i3' }, has('apt-get'));
+      check('without pkexec there are only directions', other.command === 'sudo apt-get install -y gnome-keyring' && other.run === null);
+      check('an unknown system gets no command', plan({}, has()).command === '');
+
+      // The prompt itself, with a stand-in answer so that any system can show it.
+      const keyring = require(path.join(root, 'keyring.js'));
+      const vault = require(path.join(root, 'vault.js'));
+      keyring.plan = () => ({ desktop: 'kde', wallet: 'KWallet', command: 'sudo apt-get install -y kwalletmanager', run: null });
+      vault.status = () => keyring.plan();
+      await js("localStorage.removeItem('omnichat.prefs')");
+      await reload();
+      check('the prompt shows the command for the desktop', await js("return $('#keyringOverlay').classList.contains('open') && $('#keyringCommand').textContent === 'sudo apt-get install -y kwalletmanager' && $('#keyringText').textContent.includes('KWallet')") === true);
+      check('no install button where the app cannot install', await js("return $('#keyringInstall').hidden") === true);
+      await js("$('#keyringNever').click()");
+      await reload();
+      check("\"Don't ask again\" is remembered", await shown() === false);
     } catch (error) {
       check(error.message, false);
     }

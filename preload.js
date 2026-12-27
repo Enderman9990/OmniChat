@@ -17,7 +17,8 @@ contextBridge.exposeInMainWorld('omni', {
     listen: () => ipcRenderer.invoke('spotify:listen')
   },
   keyring: {
-    status: () => ipcRenderer.invoke('keyring:status')
+    status: () => ipcRenderer.invoke('keyring:status'),
+    install: () => ipcRenderer.invoke('keyring:install')
   },
   files: {
     list: () => ipcRenderer.invoke('files:list'),

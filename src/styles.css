@@ -412,6 +412,9 @@ fieldset input:focus { border-color: rgba(var(--accent-rgb), 0.55); }
 /* Titlebar additions */
 .titlebar-left { gap: 10px; }
 .titlebar-left > .model-switcher .model-pill-name { max-width: 190px; }
+.keyring-command { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+.keyring-command code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; user-select: text; }
+.keyring-command[hidden], #keyringInstall[hidden] { display: none; }
 .size-more summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--muted); list-style: none; }
 .size-more[open] summary { margin-bottom: 8px; }
 .size-more input[type="range"] { width: 100%; accent-color: var(--accent); }

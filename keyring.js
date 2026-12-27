@@ -1,25 +1,41 @@
 'use strict';
 
-// Linux only: which keyring Chromium should be told to use. It only picks one by
-// itself on desktops it knows, and on KDE it looks for KWallet alone.
+// Linux only: without a system keyring, API keys cannot be encrypted. This
+// works out which one suits the desktop and how to install it.
 const fs = require('node:fs');
 const path = require('node:path');
 
+// The desktops Chromium picks a keyring for by itself. Any other gets none,
+// even with one installed, unless it is told which to use.
 function desktop(env) {
   const name = `${env.XDG_CURRENT_DESKTOP || ''}:${env.DESKTOP_SESSION || ''}`;
   if (/kde|plasma/i.test(name)) return 'kde';
   return /gnome|unity|xfce|cinnamon|deepin|pantheon|ukui/i.test(name) ? 'gnome' : 'other';
 }
 
-const onPath = (env) => (bin) => String(env.PATH || '').split(':')
-  .some((dir) => fs.existsSync(path.posix.join(dir, bin)));
+const MANAGERS = [
+  { bin: 'apt-get', install: ['install', '-y'], gnome: ['gnome-keyring'], kde: ['kwalletmanager'] },
+  { bin: 'dnf', install: ['install', '-y'], gnome: ['gnome-keyring'], kde: ['kwalletmanager5'] },
+  { bin: 'pacman', install: ['-S', '--needed', '--noconfirm'], gnome: ['gnome-keyring'], kde: ['kwallet', 'kwalletmanager'] },
+  { bin: 'zypper', install: ['install', '-y'], gnome: ['gnome-keyring'], kde: ['kwalletmanager'] }
+];
 
-// The value for --password-store, or '' to leave the choice to Chromium.
-function store(env, has = onPath(env)) {
+const onPath = (env) => (bin) => String(env.PATH || '').split(':')
+  .map((dir) => path.posix.join(dir, bin)).find((file) => fs.existsSync(file)) || '';
+
+// What to tell the user, and what to run if they ask the app to do it.
+function plan(env, find = onPath(env)) {
   const kind = desktop(env);
-  if (kind === 'other') return 'gnome-libsecret';
-  const wallet = ['kwalletd6', 'kwalletd5', 'kwalletd'].some(has);
-  return kind === 'kde' && !wallet && has('gnome-keyring-daemon') ? 'gnome-libsecret' : '';
+  const wallet = kind === 'kde' ? 'kde' : 'gnome';
+  const manager = MANAGERS.find((m) => find(m.bin));
+  const args = manager ? [...manager.install, ...manager[wallet]] : [];
+  return {
+    desktop: kind,
+    wallet: kind === 'kde' ? 'KWallet' : 'GNOME Keyring',
+    command: manager ? `sudo ${manager.bin} ${args.join(' ')}` : '',
+    // The system asks for the password itself; OmniChat never sees it.
+    run: manager && find('pkexec') ? [find('pkexec'), find(manager.bin), ...args] : null
+  };
 }
 
-module.exports = { desktop, store };
+module.exports = { desktop, plan };

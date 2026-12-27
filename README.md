@@ -243,7 +243,8 @@ OmniChat/
   preload.js         window controls over IPC
   keys.js            holds API keys outside the page
   json-file.js       loads and saves the main process's files
-  keyring.js         picks the Linux keyring to encrypt keys with
+  keyring.js         finds or installs a Linux keyring
+  splash.js          starting screen and update progress on macOS and Linux
   spotify.js         reads and controls the Spotify app
   workspace.js       files for the workspace panel
   window-size.js     fits the window and text to the screen

@@ -385,7 +385,9 @@ async function run(win) {
     return first.name==='a' && more.length===1 && more[0].name==='b' && short[0].content.length<3000 && short[1].content===big && short[3].content===big`) === true);
 
   // Escape closes whichever dialog is open, and leaves a running reply alone.
-  check('Escape closes every dialog', await js(`const left=[];for(const d of $$('.overlay')){if(['dropOverlay','closeOverlay'].includes(d.id))continue;d.classList.add('open');document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));if(d.classList.contains('open')){left.push(d.id);d.classList.remove('open');}}return left.length===0 || left`));
+  // A Linux machine without a keyring opens that question first, on top.
+  await js(`$('#keyringOverlay').classList.remove('open');`);
+  check('Escape closes every dialog', await js(`const left=[];for(const d of $$('.overlay')){if(['dropOverlay','closeOverlay','keyringOverlay'].includes(d.id))continue;d.classList.add('open');document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));if(d.classList.contains('open')){left.push(d.id);d.classList.remove('open');}}return left.length===0 || left`));
   check('code that mentions a null character can be attached', await js(`const give=async(text)=>{const t=new DataTransfer();t.items.add(new File([text],'a.py',{type:'text/x-python'}));document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:t,bubbles:true}));await wait(400);const n=$$('#attachments figure').length;$$('#attachments figure button').forEach((b)=>b.click());return n;};return [await give('end = '+String.fromCharCode(34,92,48,34)),await give('a'+String.fromCharCode(0)+'b')].join()`) === '1,0');
   // A key that cannot be stored is never left in the page's storage.
   keysBroken = true;

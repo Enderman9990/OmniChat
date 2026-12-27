@@ -98,7 +98,7 @@ export const DEFAULT_PREFS = {
   spotifyBeat: true, // its lines follow the computer's sound
   uiSize: 'auto',
   uiScale: 1,
-
+  keyringAsked: false,
   autoUpdateCheck: true,
   askHotkey: true,
   project: '',
