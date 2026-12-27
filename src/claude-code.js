@@ -96,6 +96,7 @@ function build() {
       <div class="cc-aside" id="ccAside" hidden><div class="cc-aside-head"><i class="ph-fill ph-chat-circle-dots"></i><strong></strong><span class="cc-space"></span><button class="icon-btn" type="button" id="ccAsideClose" title="Close"><i class="ph ph-x"></i></button></div><div class="markdown"></div></div>
       <div class="cc-doing" id="ccDoing" role="status" hidden><button type="button" title="Show what is being written beside the chat"><i></i><span></span></button><em></em></div>
       <div class="slash-menu cc-commands" id="ccCommands" role="listbox"></div>
+      <div class="folder-chip queued-chip" id="ccQueued" hidden><i class="ph-fill ph-clock"></i><span></span><button type="button" id="ccQueuedSend" title="Send now"><i class="ph ph-arrow-circle-up"></i></button><button type="button" id="ccQueuedRemove" title="Remove queued message"><i class="ph ph-x"></i></button></div>
       <div class="dock spot">
         <div class="cc-files" id="ccFiles"></div>
         <textarea id="ccInput" rows="1" placeholder="Ask Claude Code"></textarea>
@@ -356,6 +357,7 @@ function setBusy(value) {
   $('#ccSend').firstElementChild.className = `ph-fill ${value ? 'ph-stop-circle' : 'ph-arrow-circle-up'}`;
   clearInterval(ticking);
   $('#ccDoing').hidden = !value;
+  showQueued();
   if (!value) return;
   const run = runs.get(key);
   since = run?.since || Date.now();
@@ -698,6 +700,41 @@ function ownCommand(prompt) {
   return true;
 }
 
+const queued = new Map(); // chat key -> the message that waits for its reply to end
+
+function queueMessage() {
+  const text = $('#ccInput').value.trim();
+  if (!text) return;
+  queued.set(key, [queued.get(key), text].filter(Boolean).join('\n\n'));
+  $('#ccInput').value = '';
+  grow();
+  showQueued();
+}
+
+function showQueued() {
+  const held = queued.get(key);
+  $('#ccQueued').hidden = !held;
+  if (!held) return;
+  $('#ccQueued span').textContent = `${busy ? 'Queued' : 'Not sent'}: ${held}`;
+  $('#ccQueuedSend').hidden = busy;
+}
+
+// Sends what waited, unless something else has been typed meanwhile.
+function sendQueued() {
+  const held = queued.get(key);
+  if (!held || busy || $('#ccInput').value.trim()) return;
+  queued.delete(key);
+  $('#ccInput').value = held;
+  showQueued();
+  send();
+}
+
+// From a click on a "reply ready" notification.
+export function openClaude(id) {
+  if (!on) $('#claudeBtn').click();
+  openChat(id);
+}
+
 async function send() {
   const side = /^\/btw\s+([\s\S]+)/.exec($('#ccInput').value.trim());
   if (side) return sideQuestion(side[1]);
@@ -741,6 +778,10 @@ async function send() {
   else if (!result?.ok) answer.error = result?.error || 'Claude Code did not answer.';
   answer.files = await api().made(run.folder, began);
   runs.delete(run.key);
+  if (!result?.stopped) {
+    const said = answer.error || answer.parts.map((part) => part.text || '').join(' ');
+    window.omni?.notify('Claude Code', said.replace(/[#*`>]/g, ''), `claude:${run.id || run.key}`);
+  }
   // Another chat may be on show by now; its view is left as it is.
   if (key === run.key) {
     $('#ccFork').checked = false;
@@ -749,6 +790,7 @@ async function send() {
     renderThread();
     openMadePage(answer);
     await sentToTerminal(prompt, answer);
+    if (result?.ok && !result.stopped) sendQueued();
   } else toast('Claude Code finished in another chat.');
   loadUsage(30000);
   await loadChats();
@@ -970,6 +1012,11 @@ export function initClaudeCode(host) {
   });
   $('#ccChange').addEventListener('click', chooseFolder);
   $('#ccSend').addEventListener('click', send);
+  $('#ccQueuedSend').addEventListener('click', sendQueued);
+  $('#ccQueuedRemove').addEventListener('click', () => {
+    queued.delete(key);
+    showQueued();
+  });
   $('#ccInput').addEventListener('input', () => {
     grow();
     showCommands();
@@ -984,8 +1031,9 @@ export function initClaudeCode(host) {
     if (commandKey(event)) return;
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      // While it is working only a side question goes through.
+      // While it is working, a message waits for the reply to end.
       if (!busy || $('#ccInput').value.startsWith('/btw ')) send();
+      else queueMessage();
     }
   });
   listenForPanels();

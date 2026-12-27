@@ -99,6 +99,10 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - Edit and resend, regenerate, or branch a chat from any message
 - Search inside messages and jump to the match
 - Pin, rename, delete and export chats to Markdown
+- **Queue a message:** press Enter while a reply is running and it is sent when the reply ends
+- **Temporary chats:** the ghost button starts one that is never saved or backed up
+- **A notification when a reply finishes** and OmniChat is not in front; clicking it opens that chat
+- **Automatic backup** (Toolbox, Backup): a daily copy of your chats, without API keys, in a folder you pick
 
 ### Prompts and personas
 - **Prompt library:** type `/` to insert a saved prompt

@@ -103,6 +103,7 @@
         <button type="button" class="custom-reopen" id="customReopen" title="Edit your custom personality" hidden><i class="ph ph-caret-up"></i> Personality</button>
         <div class="slash-menu" id="slashMenu"></div>
         <div class="folder-chip" id="folderChip" hidden><i class="ph-fill ph-folder-open"></i><span></span><button type="button" title="Remove folder"><i class="ph ph-x"></i></button></div>
+        <div class="folder-chip queued-chip" id="queuedChip" hidden><i class="ph-fill ph-clock"></i><span></span><button type="button" id="queuedSend" title="Send now"><i class="ph ph-arrow-circle-up"></i></button><button type="button" id="queuedRemove" title="Remove queued message"><i class="ph ph-x"></i></button></div>
         <div class="dock spot">
           <div class="attachments" id="attachments"></div>
           <textarea id="input" rows="1" placeholder="Message OmniChat"></textarea>
@@ -110,6 +111,7 @@
             <button class="icon-btn" id="attachBtn" title="Attach files"><i class="ph ph-paperclip"></i></button>
             <input type="file" id="fileInput" multiple hidden>
             <button class="icon-btn" id="folderBtn" title="Chat with a folder"><i class="ph ph-folder-open"></i></button>
+            <button class="icon-btn" id="tempBtn" title="Temporary chat (not saved)"><i class="ph ph-ghost"></i></button>
             <input type="file" id="folderInput" webkitdirectory hidden>
             <button class="icon-btn" id="micBtn" title="Voice to text"><i class="ph ph-microphone"></i></button>
             <span class="bars" id="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>

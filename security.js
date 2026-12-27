@@ -120,8 +120,8 @@ const RUNS_BY_ITSELF = /(^|[\\/])\.(git|claude|vscode|idea|husky)([\\/]|$)/i;
 // cannot be registered.
 const CHANNELS = {
   'window:minimize': '', 'window:maximize': '', 'window:toggle-pin': '', 'window:close': '', 'window:size': 's? n?',
-  'app:close-answer': 's?', 'app:version': '', 'app:notify': 's s?', 'app:configure': 'o',
-  'file:answer': 's b', 'backup:save': 's',
+  'app:close-answer': 's?', 'app:version': '', 'app:notify': 's s? s?', 'app:configure': 'o',
+  'file:answer': 's b', 'backup:save': 's', 'backup:folder': 's?', 'backup:auto': 's',
   'spotify:state': '', 'spotify:control': 's n?', 'spotify:cover': '', 'spotify:listen': '',
   'keyring:status': '', 'keyring:install': '', 'auth:browser': '',
   'ollama:status': '', 'ollama:start': '', 'ollama:cancel': '', 'ollama:setup': '', 'ollama:library': '',

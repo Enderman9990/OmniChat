@@ -383,6 +383,7 @@ export async function writeReply(chat, reply, entry, { only, background } = {}) 
     app.persist();
     app.showText(reply);
     app.changed();
+    app.settled(chat, reply, { stopped: signal.aborted, background });
   }
 }
 

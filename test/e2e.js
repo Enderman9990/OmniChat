@@ -66,6 +66,17 @@ async function run(win) {
   await js(stub);
   const send = (text) => js(`$('#input').value=${JSON.stringify(text)};$('#input').dispatchEvent(new Event('input'));$('#sendBtn').click();await wait(1500);`);
 
+  // A temporary chat is never written, and a message typed during a reply waits.
+  await js(`$('#newChatBtn').click();$('#tempBtn').click();`);
+  await send('a temporary pineapple');
+  check('a temporary chat is shown but never saved', await js(`return $('.thread').innerText.includes('a temporary pineapple') && !localStorage.getItem('omnichat.chats').includes('a temporary pineapple') && !!$('.chat-row.active .ph-ghost')`));
+  await js(`$('#newChatBtn').click();window.realChat=window.puter.ai.chat;window.puter.ai.chat=async(m,o)=>{await wait(1200);return window.realChat(m,o)};`);
+  await js(`const type=(t)=>{$('#input').value=t;$('#input').dispatchEvent(new Event('input'))};type('first of two');$('#sendBtn').click();await wait(200);type('second of two');$('#input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));`);
+  check('a message typed during a reply is queued', await js(`return !$('#queuedChip').hidden && $('#queuedChip').innerText.includes('second of two') && $$('.message.user').length===1`));
+  await js(`await wait(5000);window.puter.ai.chat=window.realChat;`);
+  check('and goes out when the reply ends', await js(`return $('#queuedChip').hidden && $$('.message.user').length===2 && $$('.message.assistant').length===2`));
+  await js(`$('#newChatBtn').click();`);
+
   await send('hello FAILME');
   check('fallback offered', await js(`return $('.fallback')?.textContent.includes('haiku') || $('.thread').innerText`));
   await js(`$('.fallback').click();await wait(3000);`);

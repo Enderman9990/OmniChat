@@ -2,7 +2,7 @@
 // options.
 import * as store from './store.js';
 import { $, escapeHtml } from './dom.js';
-import { initBackup, exportBackup, importBackup } from './backup.js';
+import { initBackup, autoBackup, exportBackup, importBackup } from './backup.js';
 import { initUpdates, checkForUpdate } from './updates.js';
 import { initSlashMenu } from './slash-menu.js';
 import { selectSegment, slidePill } from './appearance.js';
@@ -54,7 +54,22 @@ function backupPanel(body) {
       <button class="btn primary" id="backupExport"><i class="ph ph-download-simple"></i> Export backup</button></div>
     <div class="tool-card spot"><strong><i class="ph-fill ph-upload-simple"></i>Restore</strong><span>Adds the chats from a backup to the ones here. Nothing is deleted.</span>
       <input type="file" id="backupFile" accept=".json" hidden>
-      <button class="btn" id="backupImport"><i class="ph ph-upload-simple"></i> Choose backup file</button></div>`;
+      <button class="btn" id="backupImport"><i class="ph ph-upload-simple"></i> Choose backup file</button></div>
+    <div class="tool-card spot"><strong><i class="ph-fill ph-clock"></i>Automatic backup</strong><span id="backupWhere">Off. A daily copy of your chats, without API keys, in a folder you pick. The last seven days are kept.</span>
+      <button class="btn" id="backupFolder"><i class="ph ph-folder-open"></i> Choose folder</button>
+      <button class="btn" id="backupOff" hidden><i class="ph ph-x"></i> Turn off</button></div>`;
+  showBackupFolder('get');
+}
+
+async function showBackupFolder(action) {
+  const folder = await window.omni?.backup?.folder(action);
+  const where = $('#backupWhere');
+  if (!where || folder === undefined) return;
+  where.textContent = folder
+    ? `On: a copy of your chats, without API keys, is saved daily to ${folder}. The last seven days are kept.`
+    : 'Off. A daily copy of your chats, without API keys, in a folder you pick. The last seven days are kept.';
+  $('#backupOff').hidden = !folder;
+  if (action === 'pick') autoBackup();
 }
 
 function rankingPanel(body, prefs) {
@@ -363,6 +378,8 @@ export async function initExtras(hooks) {
       app.persistPrefs();
       renderTool();
     } else if (event.target.closest('#backupExport')) exportBackup();
+    else if (event.target.closest('#backupFolder')) showBackupFolder('pick');
+    else if (event.target.closest('#backupOff')) showBackupFolder('off');
     else if (event.target.closest('#backupImport')) $('#backupFile').click();
     else if (event.target.closest('#updateCheck')) checkForUpdate(true);
     else if (event.target.closest('#sizeReset')) {

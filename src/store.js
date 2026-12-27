@@ -114,7 +114,8 @@ export const loadChats = () => {
 };
 // Whether this app was used here before. Asked before anything is saved.
 export const usedBefore = () => Object.keys(localStorage).some((key) => key.startsWith('omnichat.'));
-export const saveChats = (chats) => write(KEYS.chats, chats);
+// A temporary chat is never written.
+export const saveChats = (chats) => write(KEYS.chats, chats.filter((chat) => !chat.temp));
 export const loadProjects = () => {
   const projects = read(KEYS.projects, []);
   return Array.isArray(projects) ? projects : [];

@@ -606,6 +606,10 @@ html.reduce-motion .thinking span { animation-duration: 1.2s !important; }
 .slash-menu.open { display: block; }
 .folder-chip { width: fit-content; display: flex; align-items: center; gap: 8px; align-self: flex-start; margin-bottom: 6px; padding: 4px 6px 4px 12px; border-radius: 99px; border: 1px solid rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.1); font-size: 12px; }
 .folder-chip > i { color: var(--accent); }
+.queued-chip { max-width: 100%; }
+.queued-chip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.queued-chip[hidden], #queuedSend[hidden], #ccQueuedSend[hidden] { display: none; }
+#tempBtn.active { color: var(--accent); }
 .act.won, .act.won i { color: #F2B544; }
 .cost { align-self: center; margin-left: 6px; font: 10.5px var(--mono); color: var(--faint); }
 .fallback { margin-top: 8px; }

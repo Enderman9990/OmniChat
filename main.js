@@ -20,6 +20,7 @@ const { library } = require('./library');
 const { createLocalModels } = require('./local-models');
 const windowSize = require('./window-size');
 const keyring = require('./keyring');
+const jsonFile = require('./json-file');
 const { createSplash } = require('./splash');
 const vault = require('./vault');
 const spotify = require('./spotify').createSpotify();
@@ -561,11 +562,41 @@ handleWindowControl('ollama:library', async () => {
     return { error: `Could not get the list from ollama.com. ${error.message}` };
   }
 });
-handleWindowControl('app:notify', (win, title, body) => {
+handleWindowControl('app:notify', (win, title, body, chat) => {
   if (win.isFocused() || !Notification.isSupported()) return;
   const note = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200), icon: ICON });
-  note.on('click', showWindow);
+  note.on('click', () => {
+    showWindow();
+    if (chat) win.webContents.send('app:open-chat', String(chat));
+  });
   note.show();
+});
+
+// A daily copy of the chats, in a folder you pick. It is chosen and kept here,
+// so the page cannot name a place to write to. One file per weekday.
+const backupNote = () => path.join(app.getPath('userData'), 'backup.json');
+const backupFolder = () => jsonFile.load(backupNote()).folder || '';
+handleWindowControl('backup:folder', async (win, action) => {
+  if (action === 'off') jsonFile.save(backupNote(), {});
+  if (action === 'pick') {
+    const picked = await dialog.showOpenDialog(win, { title: 'Folder for automatic backups', properties: ['openDirectory', 'createDirectory'] });
+    if (!picked.canceled) jsonFile.save(backupNote(), { folder: picked.filePaths[0] });
+  }
+  return backupFolder();
+});
+handleWindowControl('backup:auto', (_win, text) => {
+  const folder = backupFolder();
+  if (!folder) return false;
+  const day = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()];
+  const file = path.join(folder, `omnichat-auto-backup-${day}.json`);
+  try {
+    fs.writeFileSync(`${file}.part`, String(text), { mode: 0o600 });
+    fs.renameSync(`${file}.part`, file);
+    return true;
+  } catch (error) {
+    console.warn('No automatic backup', error.message);
+    return false;
+  }
 });
 
 // API keys stay in this process. Answered in step, as saving settings is.

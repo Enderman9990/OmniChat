@@ -20,7 +20,7 @@ import { canvasKind, withFiles } from './files.js';
 import { initVoice } from './voice.js';
 import { initExtras, openToolbox, applyNative, showAgentMode } from './extras.js';
 import { initSpotify } from './spotify.js';
-import { initClaudeCode, syncClaude } from './claude-code.js';
+import { initClaudeCode, openClaude, syncClaude } from './claude-code.js';
 
 const SUGGESTIONS = {
   chat: [
@@ -50,6 +50,8 @@ if (store.lockedKeys().length) setTimeout(() => toast('A saved API key could not
 const prefs = store.loadPrefs();
 let activeId = chats.some((c) => c.id === prefs.activeChatId) ? prefs.activeChatId : null;
 const streams = new Map(); // messageId -> { chatId, controller, shown }
+const queued = new Map(); // chatId -> { content, files }, sent when its reply ends
+let temporary = false; // the next new chat is not saved
 let renamingId = null;
 let confirmDeleteId = null;
 let editingId = null;
@@ -204,7 +206,7 @@ function renderSidebar() {
     const day = chat.pinned ? 'Pinned' : dayLabel(chat.updatedAt);
     const heading = day === label ? '' : `<div class="list-label">${(label = day)}</div>`;
     const active = chat.id === activeId;
-    const icon = active ? 'ph-fill ph-chat-circle' : 'ph ph-chat-circle';
+    const icon = `${active ? 'ph-fill' : 'ph'} ${chat.temp ? 'ph-ghost' : 'ph-chat-circle'}`;
     if (chat.id === renamingId) {
       return `${heading}<div class="chat-row active" data-id="${chat.id}"><i class="${icon}"></i>
         <input class="rename-input" value="${escapeHtml(chat.title)}" maxlength="120" spellcheck="false"></div>`;
@@ -275,6 +277,7 @@ function selectChat(id) {
 }
 
 function newChat() {
+  temporary = false;
   closeOverlays();
   $('#searchInput').value = '';
   selectChat(null);
@@ -289,6 +292,7 @@ function removeChat(id) {
 }
 
 function deleteChat(id) {
+  queued.delete(id);
   streams.forEach((s) => { if (s.chatId === id) s.controller.abort(); });
   chats = chats.filter((c) => c.id !== id);
   confirmDeleteId = null;
@@ -463,6 +467,18 @@ function updateSendButton() {
   button.disabled = !busy && !text.trim() && !attached().length;
   const last = activeChat()?.messages.at(-1);
   $('#quickReplies').hidden = !(prefs.mode === 'chat' && !busy && !text && last?.role === 'assistant' && last.content && !last.error);
+  // While a reply runs, Enter holds the next message back until it ends.
+  $('#input').placeholder = busy ? 'Type your next message, Enter queues it' : 'Message OmniChat';
+  const held = queued.get(activeId);
+  $('#queuedChip').hidden = !held;
+  if (held) {
+    $('#queuedChip span').textContent = `${busy ? 'Queued' : 'Not sent'}: ${held.content || held.files[0]?.name}`;
+    $('#queuedSend').hidden = busy;
+  }
+  const temp = activeChat() ? !!activeChat().temp : temporary;
+  $('#tempBtn').classList.toggle('active', temp);
+  $('#tempBtn').setAttribute('aria-pressed', String(temp));
+  $('#tempBtn i').className = `${temp ? 'ph-fill' : 'ph'} ph-ghost`;
   $('#counter').textContent = text ? `${text.length.toLocaleString()} chars · ~${Math.ceil(text.length / 4).toLocaleString()} tokens` : '';
 }
 
@@ -621,27 +637,58 @@ function send() {
   const input = $('#input');
   const content = input.value.trim();
   if (!content && !attached().length) return;
-  if (isBusy()) return toast('A reply is still generating. Press Esc to stop it first.');
+  if (isBusy()) return queueMessage(content);
 
   let chat = activeChat();
   if (!chat) {
     const title = content.replace(/\s+/g, ' ').slice(0, 48) || attached()[0].name;
-    chat = { id: store.uid(), title, createdAt: Date.now(), updatedAt: Date.now(), messages: [], folder: takePendingFolder(), project: currentProject()?.id };
+    chat = { id: store.uid(), title, createdAt: Date.now(), updatedAt: Date.now(), messages: [], folder: takePendingFolder(), project: currentProject()?.id, temp: temporary || undefined };
     chats.push(chat);
     activeId = prefs.activeChatId = chat.id;
     persistPrefs();
     $('#thread').replaceChildren();
   }
 
-  const files = takeAttachments();
-  const message = { id: store.uid(), role: 'user', content, images: files.filter((a) => a.url).map((a) => a.url), files: files.filter((a) => !a.url).map(({ name, text }) => ({ name, text })) };
-  chat.messages.push(message);
-  appendMessage(message, true);
   animateSend();
-
+  const files = takeAttachments();
   input.value = '';
   autosize();
+  post(chat, content, files);
+}
+
+function post(chat, content, files) {
+  const message = { id: store.uid(), role: 'user', content, images: files.filter((a) => a.url).map((a) => a.url), files: files.filter((a) => !a.url).map(({ name, text }) => ({ name, text })) };
+  chat.messages.push(message);
+  if (chat.id === activeId) appendMessage(message, true);
   generate(chat);
+}
+
+function queueMessage(content) {
+  const held = queued.get(activeId) || { content: '', files: [] };
+  queued.set(activeId, { content: [held.content, content].filter(Boolean).join('\n\n'), files: [...held.files, ...takeAttachments()] });
+  $('#input').value = '';
+  autosize();
+  updateSendButton();
+}
+
+function sendQueued(chat) {
+  const held = queued.get(chat.id);
+  if (!held) return;
+  queued.delete(chat.id);
+  post(chat, held.content, held.files);
+  updateSendButton();
+}
+
+// Called as each reply ends. Once a chat has none left, you are told if you are
+// elsewhere, and a queued message goes out. After Stop or an error it waits.
+function settled(chat, reply, { stopped, background }) {
+  if (background || !chats.includes(chat) || [...streams.values()].some((s) => s.chatId === chat.id)) return;
+  if (!stopped) {
+    if (!document.hasFocus()) window.omni?.notify(chat.title, reply.error || reply.content.replace(/[#*`>]/g, ''), chat.id);
+    else if (chat.id !== activeId) toast(`Reply ready in "${chat.title}"`);
+  }
+  if (!stopped && !reply.error) sendQueued(chat);
+  updateSendButton();
 }
 
 function regenerate(messageId, chosen) {
@@ -1048,6 +1095,30 @@ $('#input').addEventListener('keydown', (event) => {
   }
 });
 $('#sendBtn').addEventListener('click', () => (isBusy() ? stopStream() : send()));
+$('#queuedSend').addEventListener('click', () => sendQueued(activeChat()));
+$('#queuedRemove').addEventListener('click', () => {
+  queued.delete(activeId);
+  updateSendButton();
+});
+$('#tempBtn').addEventListener('click', () => {
+  if (activeChat()) {
+    const was = activeChat().temp;
+    newChat();
+    temporary = !was;
+  } else {
+    temporary = !temporary;
+  }
+  updateSendButton();
+  if (temporary) toast('Temporary chat: not saved or backed up, and gone when OmniChat closes.');
+});
+// A click on a "reply ready" notification.
+window.omni?.onOpenChat?.((id) => {
+  if (id.startsWith('claude:')) return openClaude(id.slice(7));
+  if (!chats.some((c) => c.id === id)) return;
+  $(`[data-appmode="${prefs.mode}"]`).click(); // leaves the Claude Code view
+  closeOverlays();
+  selectChat(id);
+});
 
 $('#personas').addEventListener('click', (event) => {
   const button = event.target.closest('[data-persona]');
@@ -1141,7 +1212,8 @@ initReplies({
   showText: updateReplyText,
   rebuild: rebuildMessage,
   showFile: (file) => showFile(file, 'canvas'),
-  finished: runInApp
+  finished: runInApp,
+  settled
 });
 // The sidebar's right edge is dragged: wider leaves the chat less room.
 function initSidebarResize() {

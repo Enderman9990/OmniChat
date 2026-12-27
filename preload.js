@@ -75,7 +75,12 @@ contextBridge.exposeInMainWorld('omni', {
     set: (change) => ipcRenderer.invoke('agent:set', change),
     pickWorkspace: () => ipcRenderer.invoke('agent:workspace')
   },
-  notify: (title, body) => ipcRenderer.invoke('app:notify', title, body),
+  notify: (title, body, chat) => ipcRenderer.invoke('app:notify', title, body, chat),
+  onOpenChat: (callback) => { ipcRenderer.on('app:open-chat', (_event, id) => callback(id)); },
+  backup: {
+    folder: (action) => ipcRenderer.invoke('backup:folder', action),
+    auto: (text) => ipcRenderer.invoke('backup:auto', text)
+  },
   ollamaLibrary: () => ipcRenderer.invoke('ollama:library'),
   ollama: {
     status: () => ipcRenderer.invoke('ollama:status'),
