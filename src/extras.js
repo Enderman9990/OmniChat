@@ -240,7 +240,7 @@ function initMcp() {
   });
 }
 
-/* ---------- size and keyring ---------- */
+/* ---------- size ---------- */
 
 function setSize(size, scale) {
   if (size !== app.prefs.uiSize || scale !== app.prefs.uiScale) {
@@ -251,40 +251,13 @@ function setSize(size, scale) {
   window.omni?.setSize(size, scale);
 }
 
-// Looked for quietly: only a Linux computer that cannot encrypt keys hears of it.
-async function offerKeyring() {
-  if (app.prefs.keyringAsked) return;
+// Linux only (null elsewhere): the key vault says whether a keyring was found.
+async function checkKeyring() {
   const found = await window.omni?.keyring.status();
-  if (!found) return;
-  const where = { kde: 'KDE', gnome: 'a GNOME-style desktop', other: 'a desktop without one of its own' }[found.desktop];
-  $('#keyringText').textContent = `This computer has no system keyring, so API keys are not saved and have to be typed again each time you start OmniChat. To keep them, for ${where}, install ${found.wallet}${found.command ? ' by pasting this into a terminal:' : ' with your software manager.'}`;
-  $('#keyringCommand').textContent = found.command;
-  $('#keyringRow').hidden = !found.command;
-  $('#keyringInstall').hidden = !found.canInstall;
-  $('#keyringOverlay').classList.add('open');
-}
-
-function bindKeyring() {
-  const close = () => $('#keyringOverlay').classList.remove('open');
-  $('#keyringLater').addEventListener('click', close);
-  $('#keyringNever').addEventListener('click', () => {
-    app.prefs.keyringAsked = true;
-    app.persistPrefs();
-    close();
-  });
-  $('#keyringCopy').addEventListener('click', async () => {
-    await navigator.clipboard.writeText($('#keyringCommand').textContent);
-    app.toast('Copied');
-  });
-  $('#keyringInstall').addEventListener('click', async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    const done = await window.omni.keyring.install();
-    button.disabled = false;
-    if (!done) return app.toast('Not installed. You can paste the command into a terminal instead.');
-    close();
-    app.toast('Installed. Log out and back in to start using it.');
-  });
+  if (found == null) return;
+  $('#keyStore').textContent = found
+    ? 'Keys are encrypted with your system keyring.'
+    : 'No working keyring was found, so keys are kept only until you close OmniChat.';
 }
 
 /* ---------- native options ---------- */
@@ -408,10 +381,9 @@ export async function initExtras(hooks) {
   });
 
   document.querySelectorAll('[data-browser-signin]').forEach((button) => button.addEventListener('click', browserSignIn));
-  bindKeyring();
 
   setSize(app.prefs.uiSize, app.prefs.uiScale);
-  offerKeyring();
+  checkKeyring();
   app.version = await window.omni?.version();
   applyNative();
   if (app.prefs.autoUpdateCheck) checkForUpdate(false);

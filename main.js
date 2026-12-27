@@ -24,8 +24,9 @@ const vault = require('./vault');
 const spotify = require('./spotify').createSpotify();
 
 // A desktop Chromium does not know is given no keyring, even with one installed.
-if (process.platform === 'linux' && !app.commandLine.hasSwitch('password-store') && keyring.desktop(process.env) === 'other') {
-  app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
+if (process.platform === 'linux' && !app.commandLine.hasSwitch('password-store')) {
+  const store = keyring.store(process.env);
+  if (store) app.commandLine.appendSwitch('password-store', store);
 }
 let sizing = { size: 'auto', scale: 1 };
 let resize = () => {};
@@ -511,16 +512,7 @@ handleWindowControl('window:size', (_window, size, scale) => {
   sizing = { size: String(size), scale: Number(scale) };
   resize();
 });
-handleWindowControl('keyring:status', () => {
-  const found = vault.status();
-  return found && { desktop: found.desktop, wallet: found.wallet, command: found.command, canInstall: !!found.run };
-});
-// The command is worked out here; the page only says yes.
-handleWindowControl('keyring:install', () => new Promise((resolve) => {
-  const run = vault.status()?.run;
-  if (!run) return resolve(false);
-  require('node:child_process').execFile(run[0], run.slice(1), { timeout: 600000, maxBuffer: 1 << 24 }, (error) => resolve(!error));
-}));
+handleWindowControl('keyring:status', () => vault.status());
 // A backup that holds keys is written here, after a yes, so readable keys never
 // reach the page.
 handleWindowControl('backup:save', async (win, text) => {
