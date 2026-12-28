@@ -218,11 +218,15 @@ async function setTool(name) {
   await openChat(null, false);
 }
 
-async function loadModels() {
+// A list that did not come is asked for again, so the menu is not left empty.
+async function loadModels(tries = 3) {
   if (tool === 'claude' || T().models.length > 1) return;
   const asked = tool;
   const found = await api().models(asked).catch(() => []);
-  if (!found?.length) return;
+  if (!found?.length) {
+    if (tries > 1) setTimeout(() => { if (tool === asked) loadModels(tries - 1); }, 4000);
+    return;
+  }
   TOOLS[asked].models = [['', 'Default model'], ...found];
   if (tool === asked) fillOptions($('#ccModel').value || pref('Model'), $('#ccEffort').value, $('#ccMode').value);
 }
@@ -1277,6 +1281,7 @@ export function initClaudeCode(host) {
   // Fetched as the pointer arrives, so the view opens already filled.
   $('#claudeBtn').addEventListener('pointerenter', () => { if (!on && !busy) refresh(); });
   $('#ccNew').addEventListener('click', () => openChat(null));
+  $('#ccModel').addEventListener('pointerdown', () => loadModels(1));
   // The arrows turn once for each look.
   $('#ccRefresh').addEventListener('click', () => {
     const t = speed();

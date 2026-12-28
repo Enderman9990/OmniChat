@@ -15,7 +15,7 @@ let failed = 0;
 const check = (name, value) => (value === true || (failed += 1), console.log(value === true ? 'PASS' : 'FAIL', name, value === true ? '' : JSON.stringify(value)));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const { createCodex } = require(path.join(root, 'claude-code', 'codex'));
-const { createAntigravity, toolOf } = require(path.join(root, 'claude-code', 'antigravity'));
+const { createAntigravity, toolOf, limitsOf } = require(path.join(root, 'claude-code', 'antigravity'));
 const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 
 async function codex() {
@@ -91,6 +91,7 @@ async function antigravity() {
   const usage = await tool.usage();
   check('usage is read', usage.plan === 'Pro' && usage.limits[0].percent === 20 || usage);
   check('models come from agy', (await tool.models())[0][0] === 'gemini-stand-in-medium');
+  check('a limit is named by its models', limitsOf({ groups: [{ name: 'Gemini Models', buckets: [{ name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.87 }] }] })[0].name === 'Gemini Models \u00b7 weekly');
 }
 
 codex().then(antigravity).catch((error) => { failed += 1; console.log('HARNESS FAIL', error.stack); }).finally(() => {

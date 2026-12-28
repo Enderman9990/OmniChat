@@ -72,7 +72,7 @@ function limitsOf(value, group = '', out = []) {
     const fraction = Number(pick(value, 'remaining_fraction', 'remainingFraction'));
     if (!Number.isFinite(used) && Number.isFinite(left)) used = 100 - left;
     if (!Number.isFinite(used) && Number.isFinite(fraction)) used = 100 - fraction * 100;
-    if (Number.isFinite(used)) out.push({ name: [label, span].filter(Boolean).join(' · ') || 'Limit', percent: Math.round(used), resets: String(pick(value, 'reset_time', 'resets_at', 'resetTime', 'reset') || '') });
+    if (Number.isFinite(used)) out.push({ name: [group || label, span].filter(Boolean).join(' · ') || 'Limit', percent: Math.round(used), resets: String(pick(value, 'reset_time', 'resets_at', 'resetTime', 'reset') || '') });
     else for (const item of Object.values(value)) if (item && typeof item === 'object') limitsOf(item, label, out);
   }
   return out;
@@ -212,13 +212,15 @@ function createAntigravity({ store, ...options }) {
   async function status(again) {
     if (again) await cli.lookAgain();
     if (!cli.locate()) return { found: false };
-    const said = await cli.run(['login', '--status']);
+    let said = await cli.run(['login', '--status']);
+    if (said.code && !/not signed in|unknown|not defined/i.test(`${said.errors}${said.out}`)) said = await cli.run(['login', '--status']);
     const unknown = /unknown (flag|command)|flag provided but not defined/i.test(`${said.errors}${said.out}`);
     return { found: true, path: cli.locate(), version: await cli.version(), signedIn: unknown ? null : said.code === 0 };
   }
 
   async function models() {
-    const said = await cli.run(['models']);
+    let said = await cli.run(['models'], { timeout: 60000 });
+    if (said.code || !/\t|\s{2}/.test(said.out)) said = await cli.run(['models'], { timeout: 60000 });
     return said.code ? [] : rows(said.out).map((line) => /^\s*([a-z0-9][\w.-]*-[\w.-]+)(?:\t|\s{2,})\s*(.+?)\s*$/i.exec(line)).filter(Boolean).map(([, id, name]) => [id, name]);
   }
 
