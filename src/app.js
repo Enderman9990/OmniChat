@@ -90,7 +90,8 @@ const persistPrefs = () => store.savePrefs(prefs);
 
 function currentModel() {
   const models = listModels(settings);
-  return models.find((m) => m.id === prefs.model) || models[0];
+  // A model no longer listed gives way to another from the same provider.
+  return models.find((m) => m.id === prefs.model) || models.find((m) => prefs.model?.startsWith(`${m.provider}|`)) || models[0];
 }
 
 function modelB() {

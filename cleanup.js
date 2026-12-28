@@ -1,6 +1,6 @@
 'use strict';
 
-// When the user has turned it on, older copies of OmniChat left on this computer
+// Unless the user has turned it off, older copies of OmniChat left on this computer
 // are moved to the Trash after an update. Nothing is erased. A file is moved only
 // when it is certainly OmniChat and older than the running one; shortcuts, links,
 // network places, the running copy and newer copies stay.

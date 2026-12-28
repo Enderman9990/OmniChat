@@ -91,7 +91,7 @@ function appPanel(body, prefs) {
   body.innerHTML = `<div class="tool-card spot"><strong><i class="ph-fill ph-app-window"></i>Window</strong>
       <label class="check"><input type="checkbox" data-pref="hotkey" ${prefs.hotkey ? 'checked' : ''}>Open OmniChat from anywhere with ${{ darwin: 'Cmd', linux: 'Super' }[window.omni?.platform] || 'Alt'}+Space</label>
       <label class="check"><input type="checkbox" data-pref="askHotkey" ${prefs.askHotkey ? 'checked' : ''}>Highlight text anywhere, then press ${window.omni?.platform === 'darwin' ? 'Option' : 'Alt'}+Shift+Space to ask about it</label>
-      <label class="check"><input type="checkbox" data-pref="cleanOld" ${prefs.cleanOld ? 'checked' : ''}>After an update, move older copies of OmniChat to the ${window.omni?.platform === 'win32' ? 'Recycle Bin' : 'Trash'}</label>
+      <label class="check"><input type="checkbox" data-pref="trashOld" ${prefs.trashOld ? 'checked' : ''}>After an update, move older copies of OmniChat to the ${window.omni?.platform === 'win32' ? 'Recycle Bin' : 'Trash'}</label>
       <label class="pick" ${window.omni?.platform === 'linux' ? 'hidden' : ''}>When I close the window<select data-on-close>${Object.entries({ ask: 'Ask me', tray: 'Keep running in the tray', quit: 'Quit' }).map(([value, label]) => `<option value="${value}" ${prefs.onClose === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
       <span id="hotkeyNote"></span></div>
     <div class="tool-card spot"><strong><i class="ph-fill ph-frame-corners"></i>Size</strong>
@@ -305,7 +305,7 @@ function bindKeyring() {
 /* ---------- native options ---------- */
 
 export async function applyNative() {
-  const result = await window.omni?.configure({ hotkey: app.prefs.hotkey, onClose: app.prefs.onClose, ask: app.prefs.askHotkey, cleanOld: app.prefs.cleanOld });
+  const result = await window.omni?.configure({ hotkey: app.prefs.hotkey, onClose: app.prefs.onClose, ask: app.prefs.askHotkey, cleanOld: app.prefs.trashOld });
   if ((app.prefs.hotkey && result && !result.hotkeyOk) || (app.prefs.askHotkey && result && !result.askOk)) app.toast('A global shortcut is taken by another program.');
 }
 

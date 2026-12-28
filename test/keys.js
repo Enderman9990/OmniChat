@@ -18,12 +18,13 @@ app.whenReady().then(async () => {
     check('only key providers\' answers are made readable', opened['Access-Control-Allow-Origin'][0] === 'http://app' && !opened['access-control-allow-origin'] && opened['Content-Type'][0] === 'a'
       && !keys.readable('https://example.com/', { a: ['b'] }, 'http://app')['Access-Control-Allow-Origin']);
     const asked = [];
-    const nim = createNim({ origin: 'http://app', keys: () => keys, fetch: async (url, options) => { asked.push({ url, ...options }); return new Response('ok', { status: 200 }); } });
+    const nim = createNim({ origin: 'http://app', host: 'ours', keys: () => keys, fetch: async (url, options) => { asked.push({ url, ...options }); return new Response('ok', { status: 200 }); } });
     const held = keys.set('nvidiaKey', 'secret');
-    const ask = (from) => nim(new Request('omni-nim://api/v1/chat/completions', { method: 'POST', headers: { origin: from, authorization: `Bearer ${held}` }, body: '{}' }));
-    const answer = await ask('http://app');
+    // As Electron hands it over: no Origin header.
+    const ask = (host, headers = {}) => nim(new Request(`omni-nim://${host}/v1/chat/completions`, { method: 'POST', headers: { ...headers, authorization: `Bearer ${held}` }, body: '{}' }));
+    const answer = await ask('ours');
     check('NVIDIA requests leave with the key, to NVIDIA only', asked[0].url === 'https://integrate.api.nvidia.com/v1/chat/completions' && asked[0].headers.Authorization === 'Bearer secret' && answer.headers.get('access-control-allow-origin') === 'http://app');
-    check('and another page gets nothing', (await ask('null')).status === 403 && asked.length === 1);
+    check('and another page gets nothing', (await ask('api')).status === 403 && (await ask('ours', { origin: 'null' })).status === 403 && asked.length === 1);
     fs.rmSync(path.dirname(file), { recursive: true, force: true });
   } catch (error) {
     check(error.stack, false);

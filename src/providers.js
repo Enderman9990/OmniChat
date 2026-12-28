@@ -18,7 +18,7 @@ const PROVIDERS = {
   openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', native: true, patient: true },
   openrouter: { label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', native: true },
   groq: { label: 'Groq', base: 'https://api.groq.com/openai/v1', native: true, tight: true },
-  nvidia: { label: 'NVIDIA NIM', base: 'omni-nim://api/v1', native: true },
+  nvidia: { label: 'NVIDIA NIM', base: `omni-nim://${globalThis.omni?.nimHost || 'api'}/v1`, native: true },
   custom: { label: 'Custom', slowStart: true }
 };
 // Needing no key: Puter's models and the ones on this computer.

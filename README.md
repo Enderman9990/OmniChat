@@ -53,7 +53,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Files:** every file a reply makes is listed under it, to open, edit, save or show in its folder
 - **Workspace and VS Code** for Claude Code chats too
 - **Resizable chat list**
-- **Older copies can be cleared** after an update, to the Trash, if you turn it on
+- **Older copies are cleared** after an update, to the Recycle Bin or Trash; you can turn it off
 
 ## Features
 
@@ -185,7 +185,7 @@ Web searches and public pages that Claude Code wants to read are fetched without
 - On macOS, use `Cmd` wherever this page says `Ctrl`
 - Keep running in the tray (Windows and macOS), or pin the window on top. Closing the window offers **Minimize to tray** or **Quit**
 - **Spotify player (Windows and macOS only, Linux is not supported):** while the Spotify app is open, a small player at the foot of the sidebar shows the cover, song and artist and lets you play, pause, skip and move within the song. Its three lines follow the music. No Spotify sign-in; macOS asks once for permission. Turn it off under Toolbox, App
-- **Older copies after an update (off unless you turn it on** under Toolbox, App): earlier OmniChat programs next to the running one, on the Desktop, in Downloads and in Applications, plus earlier downloaded installers, are moved to the Recycle Bin or Trash. Nothing is erased, and shortcuts, links, network places, newer copies and other programs stay
+- **Older copies after an update (on by default;** turn it off under Toolbox, App): earlier OmniChat programs next to the running one, on the Desktop, in Downloads and in Applications, plus earlier downloaded installers, are moved to the Recycle Bin or Trash. Nothing is erased, and shortcuts, links, network places, newer copies and other programs stay
 - **Backup and restore** chats, prompts, rankings and preferences in one file, with API keys only if you choose
 - **One-click updates:** the **Update** button downloads the new release from GitHub, checks its SHA-256 and restarts into it on Windows, macOS and Linux. The `.deb` install asks for your password. A copy that cannot replace itself, such as one run from the disk image, opens the releases page instead
 
@@ -282,7 +282,7 @@ OmniChat/
   shortcuts.js       desktop and menu shortcuts
   agent.js           model tools, permissions and MCP
   websearch.js       searches and reads the web
-  cleanup.js         moves older copies to the Trash, if turned on
+  cleanup.js         moves older copies to the Trash, unless turned off
   security.js        links, child process settings, permission scopes, IPC shapes
   paths.js           where a path really leads
   claude-code/       finds and runs Claude Code, Codex and Antigravity

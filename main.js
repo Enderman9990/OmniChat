@@ -42,6 +42,8 @@ const path = require('node:path');
 // real web origin. The port is fixed because localStorage is keyed by origin.
 const PORT = 47615;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
+// Where the app's own page asks for NVIDIA. Only it is told.
+const NIM_HOST = require('node:crypto').randomBytes(16).toString('hex');
 protocol.registerSchemesAsPrivileged([{ scheme: NIM, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 // Without this, a run from source shows Electron's own icon.
 const ICON = path.join(__dirname, 'assets/icon.png');
@@ -317,6 +319,7 @@ function createWindow() {
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [`--omni-nim=${NIM_HOST}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -619,7 +622,7 @@ ipcMain.on('keys:set', (event, name, value, base) => {
 
 // Puts the keys into the app's own requests as they leave.
 function addKeys() {
-  protocol.handle(NIM, createNim({ origin: ORIGIN, keys: getKeys, fetch: (url, options) => net.fetch(url, options) }));
+  protocol.handle(NIM, createNim({ origin: ORIGIN, host: NIM_HOST, keys: getKeys, fetch: (url, options) => net.fetch(url, options) }));
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (details, done) => {
     const own = !!mainWindow && details.webContentsId === mainWindow.webContents.id && !details.frame?.parent;
     done({ requestHeaders: own ? getKeys().headers(details.url, details.requestHeaders) : details.requestHeaders });
@@ -1163,24 +1166,13 @@ handleWindowControl('app:configure', (_win, options) => {
       hotkeyOk = globalShortcut.register(BACKUP_HOTKEY, toggleWindow) || hotkeyOk;
     }
   }
-  // Off unless the user turned it on.
+  // On unless the user turned it off.
   if (options?.cleanOld === true) removeOldCopies().catch((error) => console.warn('Older copies stay', error.message));
   const askOk = options?.ask === true && globalShortcut.register(ASK_HOTKEY, askSelection);
   return { hotkeyOk, askOk };
 });
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
-  app.on('second-instance', showWindow);
-  app.on('will-quit', () => {
-    for (const tool of Object.values(codeTools)) tool.stop();
-    for (const tool of Object.values(codeTools)) tool.endLogin();
-  });
-  app.on('activate', showWindow);
-  app.on('before-quit', () => { quitting = true; });
-
-  // If the user turned it on, older copies go to the Trash after an update.
+// Unless the user turned it off, older copies go to the Trash after an update.
 async function removeOldCopies() {
   if (!app.isPackaged) return;
   const home = app.getPath('home');
@@ -1196,6 +1188,17 @@ async function removeOldCopies() {
   const body = `Moved ${removed.length} older ${removed.length === 1 ? 'copy' : 'copies'} of OmniChat to the ${process.platform === 'win32' ? 'Recycle Bin' : 'Trash'} (${Math.max(1, Math.round(freed / 1048576))} MB).`;
   new Notification({ title: 'OmniChat updated', body, icon: ICON }).show();
 }
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', showWindow);
+  app.on('will-quit', () => {
+    for (const tool of Object.values(codeTools)) tool.stop();
+    for (const tool of Object.values(codeTools)) tool.endLogin();
+  });
+  app.on('activate', showWindow);
+  app.on('before-quit', () => { quitting = true; });
 
 app.whenReady().then(async () => {
     // Without an Edit menu, macOS has no copy, paste or quit shortcuts.

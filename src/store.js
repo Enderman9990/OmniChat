@@ -104,7 +104,7 @@ export const DEFAULT_PREFS = {
   mic: '',
   hotkey: true,
   onClose: 'ask', // or 'tray' or 'quit'
-  cleanOld: false, // move older copies of the app to the Trash after an update
+  trashOld: true, // move older copies of the app to the Trash after an update
   linkedEditor: '',
   spotify: true, // the player in the sidebar, on Windows and macOS
   spotifyBeat: true, // its lines follow the computer's sound
@@ -140,17 +140,36 @@ const SECRETS = ['anthropicKey', 'openaiKey', 'geminiKey', 'openrouterKey', 'gro
 const locked = {};
 export const lockedKeys = () => Object.keys(locked);
 
+// A key pasted among the model names would be shown as a model's name and kept
+// readable. It moves to its key field, if that is empty, and leaves the list.
+const KEYLIKE = /^(nvapi-|sk-|gsk_|AIza)\S{8,}$/;
+function unmix(settings) {
+  let found = false;
+  for (const key of SECRETS) {
+    const list = key.replace('Key', 'Models');
+    const names = String(settings[list] || '').split(',').map((name) => name.trim()).filter(Boolean);
+    const stray = names.find((name) => KEYLIKE.test(name));
+    if (!stray) continue;
+    settings[key] ||= stray;
+    settings[list] = names.filter((name) => !KEYLIKE.test(name)).join(', ') || DEFAULT_SETTINGS[list];
+    found = true;
+  }
+  return found;
+}
+
 export function loadSettings() {
   const settings = { ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) };
   // Keys left in this storage by an older version, plain or encrypted, are
   // handed over and replaced by their stand-ins right away.
-  return SECRETS.some((name) => settings[name]) ? saveSettings(settings).settings : settings;
+  return unmix(settings) || SECRETS.some((name) => settings[name]) ? saveSettings(settings).settings : settings;
 }
 
 // Hands the keys over and stores the rest. Answers with the settings to use from
 // now on, and with what went wrong: "keys" when one could not be kept safely,
 // "space" when nothing could be stored.
-export function saveSettings(wanted) {
+export function saveSettings(typed) {
+  const wanted = { ...typed };
+  unmix(wanted);
   const settings = { ...wanted };
   const stored = { ...wanted };
   const before = read(KEYS.settings, {});
