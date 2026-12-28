@@ -10,9 +10,9 @@ You can also use Puter.js paid credits for more usage.
 
 ## Demo
 
-[![OmniChat feature showcase](docs/showcase.gif)](https://cdn.jsdelivr.net/gh/robloxguyscripts-jpg/OmniChat@72a576e/docs/showcase.mp4)
+[![OmniChat feature showcase](docs/showcase.gif)](https://cdn.jsdelivr.net/gh/robloxguyscripts-jpg/OmniChat@b094165/docs/showcase.mp4)
 
-*28-second animated showcase. The GIF is silent: click for the [full-quality video with music](https://cdn.jsdelivr.net/gh/robloxguyscripts-jpg/OmniChat@72a576e/docs/showcase.mp4).*
+*28-second animated showcase. The GIF is silent: click for the [full-quality video with music](https://cdn.jsdelivr.net/gh/robloxguyscripts-jpg/OmniChat@b094165/docs/showcase.mp4).*
 
 ![OmniChat with the model menu open](docs/screenshot.png)
 
