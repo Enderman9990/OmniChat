@@ -33,6 +33,19 @@ None of these are signed by a paid developer certificate.
 
 The builds are made and launch-tested by [GitHub Actions](.github/workflows/build.yml).
 
+## New in 3.0.7
+
+- **[Codex and Antigravity](#codex-and-antigravity)** beside Claude Code, with one-button sign-in, their commands, and edits shown line by line
+- **NVIDIA NIM** API keys
+- **Command timers**, and in Codex live output and background commands
+- **Pages are read quietly** instead of opening in your browser
+- **No surprise Puter sign-in** unless you are using a Puter model
+- **Spotify time bar** counts every second
+
+![Codex in OmniChat, with an edited file and plan usage](docs/shots/codex.webp)
+
+*Shown with sample data.*
+
 ## New in 3.0
 
 - **[Claude Code](#claude-code) in the app:** the one installed on your computer, with its commands and plugins, side chats and a tabbed side pane
@@ -151,7 +164,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - Antigravity cannot stop to ask while it runs inside another app, so a step that needs a yes is refused unless you choose **Accept edits** or **Full access**. Only the chats started here are listed for it
 - Install them first: [Codex CLI](https://developers.openai.com/codex/cli), [Antigravity CLI](https://antigravity.google/docs/install)
 
-Web searches and public pages that Claude Code wants to read are fetched without asking, and nothing opens on your screen. Voice input and Arena compare only open Puter's sign-in when you are using a Puter model.
+Web searches and public pages that Claude Code wants to read are fetched without asking, and nothing opens on your screen. An address that looks stuffed with data is still asked about. In chat, a page the model wants to read is read, not opened in your browser, unless you ask to see it. Voice input and Arena compare only open Puter's sign-in when you are using a Puter model.
 
 ### Appearance
 - Ten accent colors, any exact color by picker or code, and six dark backgrounds
@@ -344,8 +357,9 @@ OmniChat/
 - Reply costs are estimates from text length and list prices, not Puter's billing.
 - At startup the app asks GitHub for the latest release; you can turn that off under Toolbox, App.
 - An internet connection is needed for Puter.js, icons and fonts, also when you use a local model.
-- Voice input is transcribed through Puter, so it needs a connection and a Puter sign-in.
+- Voice input is transcribed through Puter, so it needs a connection, a Puter model picked and a Puter sign-in.
 - The app serves its UI from `127.0.0.1:47615`; that port must be free.
+- Codex and Antigravity were tested against stand-ins, not yet against the real tools.
 - Early release: the UI was checked with a stubbed model and a local test endpoint. Live provider replies have not been verified by automated testing, so bug reports are welcome.
 
 ## License
