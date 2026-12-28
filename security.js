@@ -124,6 +124,7 @@ const CHANNELS = {
   'file:answer': 's b', 'backup:save': 's', 'backup:folder': 's?', 'backup:auto': 's',
   'spotify:state': '', 'spotify:control': 's n?', 'spotify:cover': '', 'spotify:listen': '',
   'keyring:status': '', 'keyring:install': '', 'auth:browser': '',
+  'voice:status': 's', 'voice:setup': 's', 'voice:transcribe': 's x',
   'ollama:status': '', 'ollama:start': '', 'ollama:cancel': '', 'ollama:setup': '', 'ollama:library': '',
   'agent:info': '', 'agent:list': 's?', 'agent:call': 's o? s? s?', 'agent:cancel': 's?', 'agent:undo': 's', 'agent:set': 'o', 'agent:workspace': '',
   'files:use': 's?', 'files:list': '', 'files:read': 's', 'files:write': 's s x?', 'files:editors': '', 'files:open': 's a?',

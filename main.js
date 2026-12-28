@@ -2,6 +2,8 @@
 
 const { app, BrowserWindow, ipcMain, shell, Menu, dialog, session, Tray, globalShortcut, nativeImage, net, systemPreferences, screen, clipboard, Notification, protocol } = require('electron');
 const { createNim, SCHEME: NIM } = require('./nim');
+const { createWhisper } = require('./whisper');
+const { syncServers } = require('./claude-code/antigravity');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -552,6 +554,26 @@ const getLocalModels = () => (localModels ||= createLocalModels({
   download: (progress, signal) => getRunner().downloadOllama(progress, signal),
   system: process.env.OMNI_OWN_OLLAMA !== '1'
 }));
+// Voice input, transcribed on this computer.
+let whisper = null;
+const getWhisper = () => (whisper ||= createWhisper({ dir: path.join(app.getPath('userData'), 'voice'), bundled: path.join(process.resourcesPath, 'bundled', 'whisper'), fetcher: (url, options) => net.fetch(url, options) }));
+handleWindowControl('voice:status', (_win, model) => getWhisper().status(model));
+handleWindowControl('voice:setup', async (_win, model) => {
+  try {
+    await getWhisper().setup(model, (percent) => mainWindow?.webContents.send('voice:progress', percent));
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, output: error.message };
+  }
+});
+handleWindowControl('voice:transcribe', async (_win, model, audio) => {
+  try {
+    return { text: await getWhisper().transcribe(model, audio) };
+  } catch (error) {
+    console.warn('Transcription failed', error.message);
+    return { error: error.message };
+  }
+});
 handleWindowControl('ollama:status', () => getLocalModels().status());
 handleWindowControl('ollama:start', () => getLocalModels().start());
 handleWindowControl('ollama:cancel', () => getLocalModels().cancel());
@@ -876,7 +898,20 @@ function claudeMcp() {
   fs.writeFileSync(file, body, { mode: 0o600 });
   return { mcpConfig: file, mcpHash: require('crypto').createHash('sha1').update(body).digest('hex') };
 }
-const cleanOptions = (request) => ({ ...request, mcpConfig: '', mcpHash: '', ...claudeMcp(), addDirs: (Array.isArray(request?.addDirs) ? request.addDirs : []).filter((folder) => claudeFolders.has(folder)) });
+// Codex is handed its own with each chat; Antigravity reads a file.
+function toolMcp(tool) {
+  if (tool === 'codex') return { mcpServers: parseServers(getAgent().info().codexServers || '') };
+  if (tool === 'antigravity') shareWithAntigravity();
+  return tool === 'claude' || !tool ? claudeMcp() : {};
+}
+function shareWithAntigravity() {
+  try {
+    syncServers(app.getPath('home'), parseServers(getAgent().info().antigravityServers || ''));
+  } catch (error) {
+    console.warn('Antigravity keeps its server list', error.message);
+  }
+}
+const cleanOptions = (request) => ({ ...request, mcpConfig: '', mcpHash: '', mcpServers: null, ...toolMcp(request?.tool), addDirs: (Array.isArray(request?.addDirs) ? request.addDirs : []).filter((folder) => claudeFolders.has(folder)) });
 handleWindowControl('claude:warm', (_win, request) => {
   const options = cleanOptions(request);
   // Full access is asked about when something is sent, not before.
@@ -1104,7 +1139,9 @@ handleWindowControl('agent:cancel', (_win, chat) => {
 });
 handleWindowControl('agent:set', async (_win, change) => {
   try {
-    return await getAgent().set({ mode: change?.mode, chatMode: change?.chatMode, servers: change?.servers, chatServers: change?.chatServers, claudeServers: change?.claudeServers });
+    const state = await getAgent().set({ mode: change?.mode, chatMode: change?.chatMode, servers: change?.servers, chatServers: change?.chatServers, claudeServers: change?.claudeServers, codexServers: change?.codexServers, antigravityServers: change?.antigravityServers });
+    if (typeof change?.antigravityServers === 'string') shareWithAntigravity();
+    return state;
   } catch (error) {
     return { ...getAgent().info(), error: error.message };
   }

@@ -1294,7 +1294,7 @@ $('#closeCancel').addEventListener('click', () => closeChoice('cancel'));
 start('Voice input', () => initVoice({
   button: $('#micBtn'),
   device: () => prefs.mic,
-  allowed: () => puterSignedIn() || usesPuter(),
+  model: () => prefs.voiceQuality,
   bars: $('#bars'),
   toast,
   onText: (text) => {

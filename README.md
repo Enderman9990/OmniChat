@@ -33,7 +33,14 @@ None of these are signed by a paid developer certificate.
 
 The builds are made and launch-tested by [GitHub Actions](.github/workflows/build.yml).
 
-## New in 3.0.7
+## New in 4.0
+
+- **Voice input on your computer** with Whisper: any model, no Puter sign-in
+- **MCP settings for Codex and Antigravity**, each with its own permissions and servers
+- **NVIDIA NIM** works, and only offers models that answer your key
+- **Older copies are cleared** to the Recycle Bin or Trash after an update
+
+Also in the latest releases:
 
 - **[Codex and Antigravity](#codex-and-antigravity)** beside Claude Code, with one-button sign-in, their commands, and edits shown line by line
 - **NVIDIA NIM** API keys
@@ -78,7 +85,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Quick:** a search stops waiting for slow engines and pages, a shell is kept ready for the next command, and a local model that repeats itself is stopped
 - **Searches by itself** when a question needs current information, reads the top articles and answers with their links
 - **Summarizes articles:** send a link to get the key points
-- **The MCP button** holds the permissions and your servers, with a separate set for **Chat**, **Code** and **Claude Code**
+- **The MCP button** holds the permissions and your servers, with a separate set for **Chat**, **Code**, **Claude Code**, **Codex** and **Antigravity**. Antigravity has one list for the whole computer, so its servers are saved there with names starting `omnichat-`
 - **Add MCP servers** in the usual `mcpServers` format (stdio servers); they start with the app, so the first message does not wait for them
 - **Permissions:** Ask first (default), Auto, Full access, Read only (reads the workspace and asks before reading anything else, changes nothing) or Off. Each file change is shown as a diff before you allow it
 - Each command request carries a risk badge. For deletes, OmniChat lists the files that would go, with counts and sizes, and grades it **medium** (rebuildable, like `node_modules` or logs), **high** or **critical** (outside the workspace, the whole workspace, git history or over 100 files). It is a guide, so still read what you allow
@@ -103,7 +110,8 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - **Images** (PNG, JPG, WebP) on models that can read them
 - **PDF and Word** (.docx), plus text and code files
 - **Folder chat:** share a project folder with a chat (build folders and likely secret files are skipped)
-- **Voice input** with live audio bars and a microphone picker under Toolbox, App; if nothing is heard, the message names the silent microphone
+- **Voice input, on your computer:** Whisper turns speech into text, on any model, with no Puter sign-in. The first use of the mic downloads it (about 200 MB, or 70 MB if you pick the light model under Toolbox, App); the recording never leaves the computer
+- **Live audio bars** and a microphone picker under Toolbox, App; if nothing is heard, the message names the silent microphone
 - Character and token estimate as you type
 
 ### Chats
@@ -327,7 +335,7 @@ OmniChat/
     slash-menu.js    saved prompts after typing /
     backup.js        export and restore
     updates.js       the update check and button
-    voice.js         recording and transcription
+    voice.js         recording; transcription is in whisper.js
     projects.js      project folders
     schedule.js      when scheduled prompts are due
     ollama-library.js browse and download Ollama models
@@ -357,7 +365,7 @@ OmniChat/
 - Reply costs are estimates from text length and list prices, not Puter's billing.
 - At startup the app asks GitHub for the latest release; you can turn that off under Toolbox, App.
 - An internet connection is needed for Puter.js, icons and fonts, also when you use a local model.
-- Voice input is transcribed through Puter, so it needs a connection, a Puter model picked and a Puter sign-in.
+- Voice input needs a connection once, for its download. After that it works offline. A transcription takes longer on an older computer.
 - The app serves its UI from `127.0.0.1:47615`; that port must be free.
 - Codex and Antigravity were tested against stand-ins, not yet against the real tools.
 - Early release: the UI was checked with a stubbed model and a local test endpoint. Live provider replies have not been verified by automated testing, so bug reports are welcome.

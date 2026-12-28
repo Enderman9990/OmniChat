@@ -79,6 +79,24 @@ function limitsOf(value, group = '', out = []) {
 }
 
 /** @param {{ store: string }} options store is the file the app keeps these chats in. */
+// Puts OmniChat's servers in Antigravity's list, beside the person's own, which
+// are left as they are. A list that cannot be read is not written over.
+const OURS = 'omnichat-';
+function syncServers(home, list) {
+  const file = path.join(home, '.gemini', 'config', 'mcp_config.json');
+  const found = fs.existsSync(file);
+  if (!found && !Object.keys(list).length) return;
+  const text = found ? fs.readFileSync(file, 'utf8') : '';
+  const data = text.trim() ? JSON.parse(text) : {};
+  const theirs = Object.entries(data.mcpServers || {}).filter(([name]) => !name.startsWith(OURS));
+  const mine = Object.entries(list).map(([name, { command, args, env }]) => [OURS + name, { command, ...(args ? { args: args.map(String) } : {}), ...(env ? { env } : {}) }]);
+  if (!mine.length && theirs.length === Object.keys(data.mcpServers || {}).length) return;
+  const next = `${JSON.stringify({ ...data, mcpServers: Object.fromEntries([...theirs, ...mine]) }, null, 2)}\n`;
+  if (next === text) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, next, { mode: 0o600 });
+}
+
 function createAntigravity({ store, ...options }) {
   const cli = createCli({ exe: 'agy', own: /^(AGY|GEMINI|GOOGLE|ANTIGRAVITY)_/i, ...options });
   const running = new Map(); // app chat -> the program answering it
@@ -261,4 +279,4 @@ function createAntigravity({ store, ...options }) {
   return { status, chats, read, folders, send, stop, warm, aside, usage, models, terminalScript, args, login: () => cli.login(['login']), endLogin: cli.endLogin, loginState: cli.loginState };
 }
 
-module.exports = { createAntigravity, toolOf, limitsOf };
+module.exports = { createAntigravity, toolOf, limitsOf, syncServers };

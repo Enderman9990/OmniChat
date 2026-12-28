@@ -75,6 +75,16 @@ async function inPage() {
     const list = await listProviderModels(provider, settings);
     results.push([`${provider} model list`, list.join() === 'chat-a' || list.join()]);
   }
+  // NVIDIA: a model that is not served, or does not answer in time, is not offered.
+  window.OMNI_TIMEOUTS.probe = 300;
+  window.fetch = (url, options) => {
+    if (!options.body) return Promise.resolve(new Response(JSON.stringify({ data: ['good', 'gone', 'slow', 'limited'].map((id) => ({ id })) })));
+    const { model } = JSON.parse(options.body);
+    if (model === 'slow') return never(options.signal);
+    return Promise.resolve(new Response('{}', { status: model === 'gone' ? 404 : model === 'limited' ? 429 : 200 }));
+  };
+  const served = await listProviderModels('nvidia', settings);
+  results.push(['nvidia offers only models that answer', (served.join() === 'good,limited' && served.skipped === 2) || served.join()]);
   // Tools: native calls come out in the written form, and the errors providers
   // raise when a model and the request disagree about tools are recovered from.
   const tools = [{ name: 'web_search', description: 'Search', parameters: { type: 'object', properties: { query: { type: 'string' } } } }];

@@ -47,7 +47,7 @@
       <button class="tool-btn no-drag spot" id="agentBtn" title="Permissions and MCP servers"><i class="ph ph-wrench"></i><span id="agentLabel">Tools</span></button>
       <button class="icon-btn" id="filesBtn" title="Workspace files"><i class="ph ph-files"></i></button>
       <button class="icon-btn" id="toolBtn" title="Toolbox: prompts, backup, ranking, app"><i class="ph ph-toolbox"></i></button>
-      <button class="tool-btn no-drag spot" id="mcpBtn" title="MCP servers and permissions: separate for Chat, Code and Claude Code"><i class="ph-fill ph-plugs"></i><span>MCP</span></button>
+      <button class="tool-btn no-drag spot" id="mcpBtn" title="MCP servers and permissions: separate for Chat, Code, Claude Code, Codex and Antigravity"><i class="ph-fill ph-plugs"></i><span>MCP</span></button>
       <button class="icon-btn" id="canvasBtn" title="Live Canvas (Ctrl+\)"><i class="ph ph-frame-corners"></i></button>
       <button class="icon-btn" id="drawerBtn" title="Customize"><i class="ph ph-sliders-horizontal"></i></button>
     </div>
@@ -279,11 +279,11 @@
   <div class="overlay" id="mcpOverlay">
     <div class="modal mcp-modal" role="dialog" aria-label="MCP">
       <div class="modal-head">
-        <div><h2><i class="ph-fill ph-plugs"></i>MCP</h2><p>Chat, Code and Claude Code each have their own permissions and servers.</p></div>
+        <div><h2><i class="ph-fill ph-plugs"></i>MCP</h2><p>Chat, Code, Claude Code, Codex and Antigravity each have their own permissions and servers.</p></div>
         <button type="button" class="icon-btn" id="mcpClose" title="Close"><i class="ph ph-x"></i></button>
       </div>
       <div class="modal-tabs"><div class="segmented" id="mcpTabs" role="tablist"><span class="thumb"></span>
-        <button type="button" data-mcp="chat"><i class="ph ph-chat-circle"></i>Chat</button><button type="button" data-mcp="code"><i class="ph ph-code"></i>Code</button><button type="button" data-mcp="claude"><i class="ph ph-terminal-window"></i>Claude Code</button>
+        <button type="button" data-mcp="chat"><i class="ph ph-chat-circle"></i>Chat</button><button type="button" data-mcp="code"><i class="ph ph-code"></i>Code</button><button type="button" data-mcp="claude"><i class="ph ph-terminal-window"></i>Claude Code</button><button type="button" data-mcp="codex"><i class="ph ph-code-block"></i>Codex</button><button type="button" data-mcp="antigravity"><i class="ph ph-planet"></i>Antigravity</button>
       </div></div>
       <div class="modal-body" id="mcpBody"><div id="mcpRules"></div><div class="tool-card spot"><strong><i class="ph-fill ph-plugs"></i><span id="mcpTitle"></span></strong><span id="mcpAbout"></span>
         <textarea id="mcpServers" rows="9" spellcheck="false" placeholder='{"mcpServers": {"name": {"command": "npx", "args": ["-y", "package"]}}}'></textarea>

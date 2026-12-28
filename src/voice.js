@@ -1,11 +1,64 @@
-// Voice to text: record, then transcribe with Puter. The browser's Web Speech
-// API is not used, because Electron has no speech service behind it.
+// Voice to text: record, then transcribe on this computer with Whisper. The
+// browser's Web Speech API is not used, because Electron has no speech service
+// behind it.
 let session = null;
 
-export function initVoice({ button, bars, onText, toast, device, allowed }) {
+// Whisper reads 16 kHz mono WAV, so the recording is turned into that here.
+export async function toWav(blob) {
+  const reader = new AudioContext();
+  let sound;
+  try {
+    sound = await reader.decodeAudioData(await blob.arrayBuffer());
+  } finally {
+    reader.close();
+  }
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(sound.duration * 16000)), 16000);
+  const source = offline.createBufferSource();
+  source.buffer = sound;
+  source.connect(offline.destination);
+  source.start();
+  const samples = (await offline.startRendering()).getChannelData(0);
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const word = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  word(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  word(8, 'WAVEfmt ');
+  [[16, 16, 4], [20, 1, 2], [22, 1, 2], [24, 16000, 4], [28, 32000, 4], [32, 2, 2], [34, 16, 2]]
+    .forEach(([at, value, size]) => view[size === 4 ? 'setUint32' : 'setUint16'](at, value, true));
+  word(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((s, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true));
+  return view.buffer;
+}
+
+export function initVoice({ button, bars, onText, toast, device, model, engine = window.omni?.voice }) {
+  // The first click says what will be downloaded; the next one gets it.
+  let offered = '';
+
+  // Answers whether a recording can start now.
+  async function ready() {
+    if (!engine) return toast('Voice input works in the desktop app.');
+    const state = await engine.status(model());
+    if (state?.ready) return true;
+    if (!state?.supported) return toast('Voice input has no download for this computer.');
+    if (offered !== model()) {
+      offered = model();
+      return toast(`Voice input needs a one-time download of about ${state.megabytes} MB. Click the mic again to get it.`);
+    }
+    button.disabled = true;
+    toast('Downloading voice input…');
+    engine.onProgress((percent) => { button.title = `Downloading voice input: ${percent}%`; });
+    try {
+      const done = await engine.setup(model());
+      toast(done?.ok ? 'Voice input is ready. Click the mic and speak.' : `Download failed: ${done?.output || 'try again'}`);
+    } finally {
+      button.disabled = false;
+      button.title = 'Voice to text';
+    }
+  }
+
   async function start() {
-    // Puter does the transcribing, and would ask for its sign-in.
-    if (!allowed()) return toast('Voice input uses Puter. Pick a Puter model to use it.');
+    if (!await ready()) return;
     let media;
     try {
       const chosen = device();
@@ -39,13 +92,14 @@ export function initVoice({ button, bars, onText, toast, device, allowed }) {
 
     button.classList.add('recording');
     bars.classList.add('live');
-    toast('Listening. Click the mic again when you are done.');
+    button.title = 'Listening. Click again when you are done.';
   }
 
   async function stop() {
     const current = session;
     session = null;
     button.classList.remove('recording');
+    button.title = 'Voice to text';
     bars.classList.remove('live');
     clearInterval(current.timer);
     const name = current.media.getAudioTracks()[0]?.label || 'the microphone';
@@ -59,18 +113,21 @@ export function initVoice({ button, bars, onText, toast, device, allowed }) {
     if (current.peak <= 2) return toast(`No sound from ${name}. Unmute it, or pick another in Toolbox, App.`);
 
     button.disabled = true;
-    toast('Transcribing…');
+    button.title = 'Transcribing…';
+    button.innerHTML = '<i class="ph ph-circle-notch spin"></i>';
     try {
-      if (!window.puter?.ai?.speech2txt) throw new Error('Puter.js is not loaded');
-      const result = await window.puter.ai.speech2txt(new File(current.chunks, 'speech.webm', { type: 'audio/webm' }));
-      const text = (typeof result === 'string' ? result : result?.text || '').trim();
+      const said = await engine.transcribe(model(), await toWav(new Blob(current.chunks, { type: current.recorder.mimeType })));
+      if (said?.error) throw new Error(said.error);
+      const text = (said?.text || '').trim();
       if (text) onText(text);
       else toast(`No words recognised from ${name}. Speak closer and try again.`);
     } catch (error) {
       console.warn('Transcription failed', error);
-      toast(`Transcription failed: ${error?.message || error?.error?.message || 'check your connection and Puter sign-in'}`);
+      toast(`Transcription failed: ${error?.message || 'try again'}`);
     } finally {
       button.disabled = false;
+      button.title = 'Voice to text';
+      button.innerHTML = '<i class="ph ph-microphone"></i>';
     }
   }
 

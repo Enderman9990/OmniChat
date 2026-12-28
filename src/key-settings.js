@@ -39,11 +39,17 @@ async function checkKey(row) {
     return;
   }
   button.disabled = true;
-  status.textContent = 'Checking…';
+  status.textContent = provider === 'nvidia' ? 'Checking each model, up to a minute…' : 'Checking…';
   try {
     const models = await listProviderModels(provider, values);
-    status.textContent = `Connected. Click to pick from ${models.length} models.`;
-    const chosen = new Set(chosenModels(form, provider));
+    status.textContent = `Connected. Click to pick from ${models.length} models.${models.skipped ? ` ${models.skipped} that did not answer are left out.` : ''}`;
+    let chosen = new Set(chosenModels(form, provider));
+    // Only for NIM, where each was asked: a chosen model that is dead is dropped.
+    if ('skipped' in models) {
+      chosen = new Set([...chosen].filter((id) => models.includes(id)));
+      if (!chosen.size) chosen.add(models[0]);
+      form.elements[`${provider}Models`].value = [...chosen].join(', ');
+    }
     box.models = [...models.filter((id) => chosen.has(id)), ...models.filter((id) => !chosen.has(id))];
     renderChips(box, box.models);
   } catch (error) {

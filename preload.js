@@ -96,6 +96,15 @@ contextBridge.exposeInMainWorld('omni', {
     cancel: () => ipcRenderer.invoke('ollama:cancel'),
     onProgress: (listener) => ipcRenderer.on('ollama:progress', (_event, text) => listener(text))
   },
+  voice: {
+    status: (model) => ipcRenderer.invoke('voice:status', model),
+    setup: (model) => ipcRenderer.invoke('voice:setup', model),
+    transcribe: (model, audio) => ipcRenderer.invoke('voice:transcribe', model, audio),
+    onProgress: (listener) => {
+      ipcRenderer.removeAllListeners('voice:progress');
+      ipcRenderer.on('voice:progress', (_event, percent) => listener(percent));
+    }
+  },
   onPropose: (show, done) => {
     ipcRenderer.on('file:propose', (_event, file) => show(file));
     ipcRenderer.on('file:done', () => done());

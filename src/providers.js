@@ -623,6 +623,9 @@ async function attempt(entry, settings, request) {
     await dispatch(entry, settings, request);
   } catch (error) {
     if (request.signal.aborted) throw error;
+    if (entry.provider === 'nvidia' && (error.status === 404 || error.status === 410)) {
+      throw Object.assign(new Error('NVIDIA is not serving this model to your key. Open Settings, NIM and press "Check key and load models" to see the ones that answer.'), { status: error.status });
+    }
     const message = describeError(error);
     // Some models only accept their default temperature; retry once without it.
     if (request.temperature !== undefined && /temperature/i.test(message)) return attempt(entry, settings, { ...request, temperature: undefined });
@@ -646,6 +649,31 @@ async function attempt(entry, settings, request) {
       : [{ role: 'system', content: NO_TOOLS }, ...request.messages];
     await dispatch(entry, settings, { ...request, messages });
   }
+}
+
+// NVIDIA lists models it will not serve to a key (404), and some that take
+// minutes. Each is asked for one word, and only those that answer are offered.
+// The list carries how many were left out.
+async function answering(base, headers, ids) {
+  const answered = new Array(ids.length).fill(false);
+  let next = 0;
+  const ask = async () => {
+    for (let at = next++; at < ids.length; at = next++) {
+      try {
+        const response = await fetch(`${base}/chat/completions`, {
+          method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(timeouts().probe || 30000),
+          body: JSON.stringify({ model: ids[at], messages: [{ role: 'user', content: 'Hi' }], max_tokens: 1 })
+        });
+        // Too many questions at once says nothing about the model.
+        answered[at] = response.ok || response.status === 429;
+        await response.body?.cancel();
+      } catch { /* too slow to be of use */ }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, ask));
+  const usable = ids.filter((_, at) => answered[at]);
+  if (!usable.length) throw new Error('No model answered this key. NVIDIA may be busy: try again in a minute.');
+  return Object.assign(usable, { skipped: ids.length - usable.length });
 }
 
 // Asks the provider which chat models this key can use, which also tests the key.
@@ -679,6 +707,7 @@ export async function listProviderModels(provider, settings) {
   const response = await fetch(`${base}/models`, { headers, signal });
   await check(response);
   const ids = (await response.json()).data.map((m) => m.id).filter((id) => !/whisper|tts|embed|guard|safety|retriever|nvclip|detector|gliner|translate|decider|decision|calibration|topic-control/i.test(id));
+  if (provider === 'nvidia') return answering(base, headers, ids.sort());
   if (provider !== 'openai') return ids.sort();
   return ids.filter((id) => /^(gpt|o\d|chatgpt)/.test(id) && !/audio|image|realtime|transcribe|instruct|search|\d{4}-\d\d-\d\d$/.test(id)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 }
@@ -787,7 +816,8 @@ function patienceFor(entry, whole) {
   const { patient, slowStart } = traits(entry.provider);
   // Puter may be waiting on its sign-in window, which must not be timed out.
   const timed = entry.provider !== 'puter' || window.puter?.auth?.isSignedIn?.() === true;
-  const first = whole ? limits.whole : patient || slowStart ? limits.local : limits.first;
+  // A free NVIDIA model can wait in a queue for minutes before its first word.
+  const first = whole ? limits.whole : patient || slowStart || entry.provider === 'nvidia' ? limits.local : limits.first;
   return { first: timed ? first : 0, idle: patient ? limits.local : limits.idle };
 }
 

@@ -102,6 +102,7 @@ export const DEFAULT_PREFS = {
   ],
   votes: {},
   mic: '',
+  voiceQuality: 'small', // Whisper model for voice input: small or base
   hotkey: true,
   onClose: 'ask', // or 'tray' or 'quit'
   trashOld: true, // move older copies of the app to the Trash after an update

@@ -1,7 +1,7 @@
 {
   "name": "omnichat",
   "productName": "OmniChat",
-  "version": "3.0.9",
+  "version": "4.0.0",
   "description": "OmniChat, a hybrid AI chat client for Windows, macOS and Linux",
   "author": "OmniChat contributors",
   "license": "MIT",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable",
-    "test": "node test/security.js && electron test/e2e.js && electron test/providers.js && electron test/shortcuts.js && electron test/cleanup.js && electron test/claude-code.js && node test/claude-cli.js && node test/code-tools.js && electron test/spotify.js && electron test/keys.js && electron test/update-choice.js && electron test/agent.js && electron test/vault.js && electron test/keyring.js && electron test/splash.js && electron test/runner.js && electron test/webguard.js && electron test/ollama.js && electron test/local-setup.js"
+    "test": "node test/security.js && electron test/e2e.js && electron test/providers.js && electron test/shortcuts.js && electron test/cleanup.js && electron test/claude-code.js && node test/claude-cli.js && node test/code-tools.js && node test/whisper.js && node test/mcp-tools.js && electron test/spotify.js && electron test/keys.js && electron test/update-choice.js && electron test/agent.js && electron test/vault.js && electron test/keyring.js && electron test/splash.js && electron test/runner.js && electron test/webguard.js && electron test/ollama.js && electron test/local-setup.js"
   },
   "build": {
     "appId": "app.omnichat.desktop",
@@ -37,6 +37,7 @@
       "vault.js",
       "keys.js",
       "nim.js",
+      "whisper.js",
       "json-file.js",
       "keyring.js",
       "splash.js",

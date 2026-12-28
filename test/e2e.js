@@ -1,5 +1,5 @@
 // End-to-end checks with a stubbed model, in a hidden window: npm test
-const { app, BrowserWindow, globalShortcut } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
 // ROOT points at a packaged app.asar; by default the source tree is tested.
 const root = process.env.ROOT ? path.resolve(process.env.ROOT) : path.join(__dirname, '..');
@@ -126,24 +126,23 @@ async function run(win) {
       || globalShortcut.isRegistered('CommandOrControl+Shift+Space'));
   await js(`$('#updateBanner button').click();$('#toolBtn').click();await wait(300);$('[data-tool="app"]').click();await wait(300);$('#toolClose').click();`);
 
-  // Voice: a tone stands in for speech, then a silent microphone.
-  await js(`window.puter.ai.speech2txt=async()=>({text:'spoken words'});
+  // Voice: a tone stands in for speech, then a silent microphone. The engine is
+  // stood in for; test/whisper.js runs the real one.
+  ipcMain.removeHandler('voice:status');
+  ipcMain.removeHandler('voice:transcribe');
+  let recorded = null;
+  ipcMain.handle('voice:status', () => ({ supported: true, ready: true, megabytes: 0 }));
+  ipcMain.handle('voice:transcribe', (_event, model, audio) => { recorded = { model, audio: Buffer.from(audio) }; return { text: 'spoken words' }; });
+  await js(`window.puter.ai.speech2txt=async()=>{window.askedPuter=true;return {text:'from puter'}};
     window.fakeMic=(volume)=>{navigator.mediaDevices.getUserMedia=async()=>{const c=new AudioContext();await c.resume();const o=c.createOscillator(),g=c.createGain(),out=c.createMediaStreamDestination();g.gain.value=volume;o.connect(g).connect(out);o.start();return out.stream;};};`);
-  const speak = (volume) => js(`window.fakeMic(${volume});$('#input').value='';$('#micBtn').click();await wait(700);$('#micBtn').click();await wait(900);return [$('#input').value,$('.toast')?.textContent]`);
+  const speak = (volume) => js(`window.fakeMic(${volume});$('#input').value='';$('#micBtn').click();await wait(700);$('#micBtn').click();await wait(1200);return [$('#input').value,$('.toast')?.textContent]`);
   let heard = await speak(0.8);
   // A build machine's audio can still be waking up, so silence is tried again.
   for (let i = 0; i < 2 && !heard[0]; i += 1) heard = await speak(0.8);
   check('voice to text', heard[0].includes('spoken words') || heard);
+  check('it is transcribed on this computer as 16 kHz mono, never by Puter', (recorded?.model === 'small' && recorded.audio.toString('latin1', 0, 4) === 'RIFF' && recorded.audio.readUInt32LE(24) === 16000 && recorded.audio.readUInt16LE(22) === 1 && !(await js(`return window.askedPuter===true`))) || recorded?.model);
   const silent = await speak(0);
   check('silent microphone named', (silent[0] === '' && /No sound from/.test(silent[1])) || silent);
-  // On a model of one's own and signed out of Puter, the mic asks for nothing.
-  const kept = await js(`const s=JSON.parse(localStorage.getItem('omnichat.prefs')||'{}');return s.model||''`);
-  await js(`$('#settingsBtn').click();await wait(300);const f=$('#settingsForm');f.elements.groqKey.value='test-key';f.requestSubmit();await wait(400);$('#modelPill').click();await wait(200);[...document.querySelectorAll('#modelMenu button')].find((b)=>b.textContent.includes('Groq')).click();await wait(300);`);
-  await js(`window.signedIn=window.puter.auth.isSignedIn;window.puter.auth.isSignedIn=()=>false;`);
-  const quiet = await speak(0.8);
-  check('on an own-key model the mic does not call Puter', (quiet[0] === '' && /Voice input uses Puter/.test(quiet[1]) && await js(`return !$('#puterBox').classList.contains('open')`)) || [quiet, await js(`return [$('#modelName').textContent, window.puter.auth?.isSignedIn?.(), document.body.classList.contains('arena')]`)]);
-  await js(`$('#modelPill').click();await wait(200);(document.querySelector('#modelMenu [data-model="${kept}"]')||document.querySelector('#modelMenu [data-model^="puter|"]')).click();await wait(300);$('#settingsBtn').click();await wait(300);const f=$('#settingsForm');f.elements.groqKey.value='';f.requestSubmit();await wait(400);window.puter.auth.isSignedIn=window.signedIn;`);
-  check('and the model is put back', await js(`return !$('#modelName').textContent.includes('gpt-oss') || $('#modelName').textContent`));
   await js(`$('#input').value='';$('#input').dispatchEvent(new Event('input'));$('#toolBtn').click();await wait(200);$('[data-tool="app"]').click();await wait(400);`);
   check('microphone picker', await js(`return !!$('[data-mic] option') || $('#toolBody').textContent`));
   await js(`$('#toolClose').click();`);

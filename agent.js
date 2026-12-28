@@ -363,10 +363,10 @@ function startsProgram(file) {
 
 // ask(details) shows the approval window and resolves true or false.
 function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath }) {
-  const state = { mode: DEFAULT_MODE, workspace: home, servers: '', claudeServers: '', ...jsonFile.load(file) };
+  const state = { mode: DEFAULT_MODE, workspace: home, servers: '', claudeServers: '', codexServers: '', antigravityServers: '', ...jsonFile.load(file) };
   // Until now there was one list: Chat starts with the same one, so nothing is lost.
   state.chatServers ??= state.servers;
-  const LISTS = { code: 'servers', chat: 'chatServers', claude: 'claudeServers' };
+  const LISTS = { code: 'servers', chat: 'chatServers', claude: 'claudeServers', codex: 'codexServers', antigravity: 'antigravityServers' };
   if (!MODES.includes(state.mode)) state.mode = DEFAULT_MODE;
   state.passEnv = nameList(state.passEnv);
   state.claudeEnv = state.claudeEnv === true;
@@ -614,10 +614,10 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
     for (const [kind, field] of Object.entries(LISTS)) {
       if (typeof change[field] !== 'string' || change[field] === state[field]) continue;
       const lines = Object.entries(parseServers(change[field])).map(describeServer);
-      const label = { code: 'Code', chat: 'Chat', claude: 'Claude Code' }[kind];
+      const label = { code: 'Code', chat: 'Chat', claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }[kind];
       if (!lines.length || await ask({ title: 'Start these MCP servers?', text: `For ${label}:\n${lines.join('\n')}` })) {
         state[field] = change[field];
-        if (kind !== 'claude') {
+        if (kind === 'code' || kind === 'chat') {
           close();
           view.run(kind, warm, kind);
         }

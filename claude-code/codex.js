@@ -236,8 +236,12 @@ function createCodex(options = {}) {
   const modelOf = (options) => (/^[\w.\/:-]+$/.test(String(options.model || '')) && !String(options.model).startsWith('-') ? options.model : undefined);
   const threadParams = (options) => {
     const [approvalPolicy, sandbox] = MODES[options.mode] || MODES.manual;
-    return { cwd: options.cwd, model: modelOf(options), approvalPolicy, sandbox, developerInstructions: String(options.instructions || '') || undefined };
+    return { cwd: options.cwd, model: modelOf(options), approvalPolicy, sandbox, developerInstructions: String(options.instructions || '') || undefined, config: servers(options.mcpServers) };
   };
+  function servers(list) {
+    const entries = Object.entries(list || {}).map(([name, { command, args = [], env = {} }]) => [name, { command, args: args.map(String), env: Object.fromEntries(Object.entries(env).map(([key, value]) => [key, String(value)])) }]);
+    return entries.length ? { mcp_servers: Object.fromEntries(entries) } : undefined;
+  }
   const sandboxPolicy = (options) => {
     const sandbox = (MODES[options.mode] || MODES.manual)[1];
     if (sandbox === 'danger-full-access') return { type: 'dangerFullAccess' };

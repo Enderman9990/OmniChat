@@ -105,7 +105,9 @@ function appPanel(body, prefs) {
       <label class="check"><input type="checkbox" data-pref="spotifyBeat" ${prefs.spotifyBeat ? 'checked' : ''}>Move its lines to the music</label>
       <span>The lines follow this computer's sound, which is only measured here, never saved or sent.${window.omni?.platform === 'darwin' ? ' macOS 14.2 or newer asks once for permission to record system audio.' : ''}</span>`}</div>
     <div class="tool-card spot"><strong><i class="ph-fill ph-microphone"></i>Voice input</strong>
-      <label class="pick">Microphone<select data-mic><option value="">System default</option></select></label></div>
+      <label class="pick">Microphone<select data-mic><option value="">System default</option></select></label>
+      <label class="pick">Voice model<select data-voice>${Object.entries({ small: 'More accurate (190 MB)', base: 'Light (60 MB)' }).map(([value, label]) => `<option value="${value}" ${prefs.voiceQuality === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      <span>Speech is turned into text on this computer, in about 100 languages. The download happens the first time you use the mic.</span></div>
     <div class="tool-card spot"><strong><i class="ph-fill ph-sparkle"></i>Updates</strong><span id="versionLine">Version ${escapeHtml(app.version || 'unknown')}</span>
       <label class="check"><input type="checkbox" data-pref="autoUpdateCheck" ${prefs.autoUpdateCheck ? 'checked' : ''}>Check GitHub for a new version at startup</label>
       <button class="btn" id="updateCheck"><i class="ph ph-arrows-clockwise"></i> Check now</button></div>`;
@@ -146,6 +148,11 @@ const CLAUDE_MODES = [
   ['auto', 'Auto', 'ph-lightning', 'Claude Code decides what is safe to do without asking.'],
   ['bypassPermissions', 'Full access', 'ph-warning', 'Never asks, even to delete.']
 ];
+// Codex and Antigravity, with the choices under their own text boxes.
+const CODEX_MODES = CLAUDE_MODES.map((mode) => (mode[0] === 'auto' ? ['auto', 'Auto', 'ph-lightning', 'Codex decides what is safe to do without asking.'] : mode));
+const AGY_MODES = [['manual', 'Safe tools only', 'ph-shield-check', 'Uses only the tools Antigravity counts as safe.'], ...CODEX_MODES.slice(1).map(([id, label, icon, note]) => [id, label, icon, note.replace('Codex', 'Antigravity')])];
+// The views that are a tool on this computer, each with its own saved choice.
+const TOOL_MODES = { claude: CLAUDE_MODES, codex: CODEX_MODES, antigravity: AGY_MODES };
 const fieldOf = (kind) => (kind === 'chat' ? 'chatMode' : 'mode');
 
 // The button in the title bar says what the view on show may do.
@@ -160,12 +167,13 @@ export async function showAgentMode(info) {
 
 function renderRules(state) {
   const claude = mcpKind === 'claude';
-  const chosen = claude ? app.prefs.claudeMode : state[fieldOf(mcpKind)];
-  const choices = (claude ? CLAUDE_MODES : MODES).map(([id, label, icon, note]) => `<button type="button" class="mode${chosen === id ? ' selected' : ''}" data-mode="${id}"><i class="${chosen === id ? 'ph-fill' : 'ph'} ${icon}"></i><span><b>${label}</b><small>${note}</small></span></button>`).join('');
-  const rest = claude ? '' : `<div class="tool-card spot"><strong><i class="ph-fill ph-folder-open"></i>Workspace</strong><span>${escapeHtml(state.workspace)}</span>
+  const own = TOOL_MODES[mcpKind];
+  const chosen = own ? app.prefs[`${mcpKind}Mode`] : state[fieldOf(mcpKind)];
+  const choices = (own || MODES).map(([id, label, icon, note]) => `<button type="button" class="mode${chosen === id ? ' selected' : ''}" data-mode="${id}"><i class="${chosen === id ? 'ph-fill' : 'ph'} ${icon}"></i><span><b>${label}</b><small>${note}</small></span></button>`).join('');
+  const rest = own ? '' : `<div class="tool-card spot"><strong><i class="ph-fill ph-folder-open"></i>Workspace</strong><span>${escapeHtml(state.workspace)}</span>
       <button type="button" class="btn" data-workspace><i class="ph ph-folder-open"></i> Choose folder</button></div>`;
   $('#mcpRules').innerHTML = `<div class="tool-card spot"><strong><i class="ph-fill ph-shield-check"></i>Permissions</strong>${choices}
-      ${claude ? '' : '<span>Deleting is allowed except in Read only. Formatting a drive is always refused.</span>'}</div>${rest}
+      ${own ? '' : '<span>Deleting is allowed except in Read only. Formatting a drive is always refused.</span>'}</div>${rest}
     <div class="tool-card spot"><strong><i class="ph-fill ph-key"></i>Variables</strong>
       <label class="pick">Variables commands and code may see<input type="text" id="passEnv" spellcheck="false" placeholder="MY_PROJECT_PATH" value="${escapeHtml((state.passEnv || []).join(', '))}"></label>
       ${claude ? `<label class="check"><input type="checkbox" id="claudeEnv" ${state.claudeEnv ? 'checked' : ''}>Give Claude Code my Anthropic, AWS, Azure and Google sign-in variables</label>` : ''}
@@ -187,10 +195,10 @@ async function changeAgent(change) {
 }
 
 function chooseMode(mode) {
-  if (mcpKind !== 'claude') return changeAgent({ [fieldOf(mcpKind)]: mode });
-  app.prefs.claudeMode = mode;
+  if (!TOOL_MODES[mcpKind]) return changeAgent({ [fieldOf(mcpKind)]: mode });
+  app.prefs[`${mcpKind}Mode`] = mode;
   app.persistPrefs();
-  const select = $('#ccMode');
+  const select = (app.prefs.codeTool || 'claude') === mcpKind && $('#ccMode');
   if (select) {
     select.value = mode;
     select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -198,12 +206,14 @@ function chooseMode(mode) {
   return window.omni.agent.info().then(renderRules);
 }
 
-/* ---------- MCP servers, a list for each of the three ---------- */
+/* ---------- MCP servers, a list for each view ---------- */
 
 const MCP = {
   chat: ['chatServers', 'For Chat', 'Tools for the regular chat. Web search, files, commands and apps are built in.'],
   code: ['servers', 'For Code', 'Tools for Code mode, on top of the built-in ones.'],
-  claude: ['claudeServers', 'For Claude Code', 'Added to the servers Claude Code already has in its own settings.']
+  claude: ['claudeServers', 'For Claude Code', 'Added to the servers Claude Code already has in its own settings.'],
+  codex: ['codexServers', 'For Codex', 'Added to the servers Codex already has in its own settings, for chats in OmniChat.'],
+  antigravity: ['antigravityServers', 'For Antigravity', 'Antigravity has one list for this computer, so these are saved in it, with names starting omnichat-. Its terminal sees them too.']
 };
 let mcpKind = 'chat';
 
@@ -225,7 +235,7 @@ function initMcp() {
     app.closeOverlays();
     $('#mcpOverlay').classList.add('open');
     // It opens on the list of the view it was opened from.
-    await showMcp(document.body.classList.contains('claude') ? 'claude' : app.prefs.mode === 'code' ? 'code' : 'chat');
+    await showMcp(document.body.classList.contains('claude') ? app.prefs.codeTool || 'claude' : app.prefs.mode === 'code' ? 'code' : 'chat');
     requestAnimationFrame(() => slidePill($('#mcpTabs')));
   };
   $('#mcpBtn').addEventListener('click', open);
@@ -403,6 +413,10 @@ export async function initExtras(hooks) {
       app.prefs.onClose = event.target.value;
       app.persistPrefs();
       return applyNative();
+    }
+    if ('voice' in event.target.dataset) {
+      app.prefs.voiceQuality = event.target.value;
+      return app.persistPrefs();
     }
     if ('mic' in event.target.dataset) {
       app.prefs.mic = event.target.value;
