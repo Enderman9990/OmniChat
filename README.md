@@ -370,6 +370,13 @@ OmniChat/
 - Codex and Antigravity were tested against stand-ins, not yet against the real tools.
 - Early release: the UI was checked with a stubbed model and a local test endpoint. Live provider replies have not been verified by automated testing, so bug reports are welcome.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+* **Signing scope:** Official Windows release builds will be signed once the SignPath Foundation certificate is issued (current earlier releases are unsigned).
+* **Build & approval:** Only releases built automatically via GitHub Actions from tagged commits and approved by the project maintainer are signed.
+
 ## License
 
 [MIT](LICENSE). Third-party libraries keep their own licenses. Not affiliated with Puter or any model provider.
