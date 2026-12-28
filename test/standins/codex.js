@@ -4,7 +4,15 @@ const args = process.argv.slice(2);
 const marker = path.join(process.env.CODEX_HOME, 'signed-out');
 if (args[0] === '--version') { console.log('codex-cli 9.9.9'); process.exit(0); }
 if (args[0] === 'login' && args[1] === 'status') process.exit(fs.existsSync(marker) ? 1 : 0);
-if (args[0] === 'login') { fs.rmSync(marker, { force: true }); process.exit(0); }
+// Signing in: waits while a "stall" file is there, and fails on a "refuse" one.
+if (args[0] === 'login') {
+  process.stderr.write('If your browser did not open, visit:\n\nhttps://auth.example.com/go?x=1\n');
+  const has = (name) => fs.existsSync(path.join(process.env.CODEX_HOME, name));
+  return setInterval(() => {
+    if (has('refuse')) { process.stderr.write('Error: the port is busy\n'); process.exit(1); }
+    if (!has('stall')) { fs.rmSync(marker, { force: true }); process.exit(0); }
+  }, 200);
+}
 const out = (row) => process.stdout.write(JSON.stringify(row) + '\n');
 const note = (method, params) => out({ method, params: { threadId: 't-1', turnId: 'u-1', ...params } });
 const thread = { id: 't-1', preview: 'Fix the total', cwd: process.env.CODEX_PROJECT, updatedAt: 1800000000, name: null, model: 'gpt-stand-in' };

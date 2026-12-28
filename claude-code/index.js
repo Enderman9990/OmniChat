@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
 const { childEnv: safeEnv, isSecret, sharedNames } = require('../security');
+const { followSignIn } = require('./cli');
 
 const SYSTEMS = { win32: './windows', darwin: './mac', linux: './linux' };
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -148,6 +149,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
   const described = new Map(); // chat file -> what it said when last read
   let found = null;
   let signing = null;
+  let signIn = null;
 
   // The copy the desktop app carries, newest version first.
   function bundled() {
@@ -812,6 +814,7 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
   function endLogin() {
     signing?.kill();
     signing = null;
+    signIn = null;
   }
 
   // The tool's own sign-in, run out of sight. It opens the browser itself.
@@ -821,13 +824,11 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     const [file, args, childEnv] = command(['auth', 'login', '--claudeai']);
     delete childEnv.BROWSER; // so the computer's default browser is the one opened
     signing = start(file, args, { env: childEnv, windowsHide: true, stdio: 'pipe' });
-    signing.on('error', () => {});
-    signing.stdout.resume();
-    signing.stderr.resume();
+    signIn = followSignIn(signing);
     return true;
   }
 
-  return { status, login, endLogin, chats, read, send, warm, aside, stop, flags, builtins, terminalScript, usage };
+  return { status, login, endLogin, loginState: () => signIn, chats, read, send, warm, aside, stop, flags, builtins, terminalScript, usage };
 }
 
 module.exports = { createClaudeCode, toolView };

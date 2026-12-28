@@ -68,6 +68,8 @@ contextBridge.exposeInMainWorld('omni', {
     made: (cwd, since) => ipcRenderer.invoke('claude:made', cwd, since),
     save: (request) => ipcRenderer.invoke('claude:save', request),
     login: (tool) => ipcRenderer.invoke('claude:login', tool),
+    loginState: (tool) => ipcRenderer.invoke('claude:login-state', tool),
+    cancelLogin: (tool) => ipcRenderer.invoke('claude:login-cancel', tool),
     onEvent: (listener) => ipcRenderer.on('claude:event', (_event, data) => listener(data))
   },
   agent: {

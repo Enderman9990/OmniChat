@@ -219,7 +219,7 @@ function createAntigravity({ store, ...options }) {
 
   async function models() {
     const said = await cli.run(['models']);
-    return said.code ? [] : rows(said.out).map((line) => /^\s*([a-z0-9][\w.-]*-[\w.-]+)\s{2,}(.+?)\s*$/i.exec(line)).filter(Boolean).map(([, id, name]) => [id, name]);
+    return said.code ? [] : rows(said.out).map((line) => /^\s*([a-z0-9][\w.-]*-[\w.-]+)(?:\t|\s{2,})\s*(.+?)\s*$/i.exec(line)).filter(Boolean).map(([, id, name]) => [id, name]);
   }
 
   async function usage() {
@@ -256,7 +256,7 @@ function createAntigravity({ store, ...options }) {
     return cli.terminalScript(String(options.cwd || ''), [...(value(options.id) ? ['--conversation', value(options.id)] : []), `--prompt-interactive=${typed}`]);
   }
 
-  return { status, chats, read, folders, send, stop, warm, aside, usage, models, terminalScript, args, login: () => cli.login(['login']), endLogin: cli.endLogin };
+  return { status, chats, read, folders, send, stop, warm, aside, usage, models, terminalScript, args, login: () => cli.login(['login']), endLogin: cli.endLogin, loginState: cli.loginState };
 }
 
 module.exports = { createAntigravity, toolOf, limitsOf };

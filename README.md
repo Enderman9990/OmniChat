@@ -155,7 +155,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - It runs on your own Claude account and counts against it. The first time, press **Sign in** and finish in your browser. The Claude desktop app's own sign-in is not shared with it
 
 ### Codex and Antigravity
-- Click **Code** and pick **Claude Code**, **Codex** or **Antigravity**. Each keeps its own chats, models, permissions and commands, in the same view and side pane
+- In **Code**, press the arrow beside the tool button and pick **Claude Code**, **Codex** or **Antigravity**. Each keeps its own chats, models, permissions and commands, in the same view and side pane
 - **Sign in** is one button: your browser opens, with no terminal window
 - Edits show as `+2 −1` with the changed lines, commands open to their output, and a line says whether it is thinking, editing or running something
 - Type `/` for the commands, including skills from installed plugins. One that needs the tool's own screen (and any added by a newer version) opens in a terminal

@@ -5,7 +5,7 @@ const marker = path.join(process.env.AGY_HOME, 'signed-out');
 if (args[0] === '--version') { console.log('1.9.9'); process.exit(0); }
 if (args[0] === 'login' && args[1] === '--status') process.exit(fs.existsSync(marker) ? 1 : 0);
 if (args[0] === 'login') { fs.rmSync(marker, { force: true }); process.exit(0); }
-if (args[0] === 'models') { console.log('gemini-stand-in-medium    Gemini Stand-in (Medium)'); process.exit(0); }
+if (args[0] === 'models') { console.log('Fetching available models...\ngemini-stand-in-medium\tGemini Stand-in (Medium)'); process.exit(0); }
 if (args[0] === 'usage') { console.log(JSON.stringify({ plan: 'Pro', groups: [{ name: 'Gemini', limits: [{ limit: '5-hour', remaining_percent: 80 }] }] })); process.exit(0); }
 if (args[0] === 'plugin') { console.log('[]'); process.exit(0); }
 const out = (row) => process.stdout.write(JSON.stringify(row) + '\n');

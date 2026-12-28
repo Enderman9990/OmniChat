@@ -442,7 +442,7 @@ function createCodex(options = {}) {
     return cli.terminalScript(String(options.cwd || ''), [...(options.id ? ['resume', String(options.id).replace(/[^\w-]/g, '')] : []), typed]);
   }
 
-  return { status, chats, read, send, stop, warm, aside, usage, models, background, stopBackground, terminalScript, folders: () => [...folders], login: () => cli.login(['login']), endLogin: cli.endLogin };
+  return { status, chats, read, send, stop, warm, aside, usage, models, background, stopBackground, terminalScript, folders: () => [...folders], login: () => cli.login(['login']), endLogin: cli.endLogin, loginState: cli.loginState };
 }
 
 module.exports = { createCodex, toolsOf, messagesOf };

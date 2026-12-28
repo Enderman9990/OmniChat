@@ -454,13 +454,30 @@ function signIn() {
     <p><small>Browser showed a code? Run <code>${T().command}</code> in a terminal instead.</small></p></div>`;
 }
 
-// The sign-in happens in the browser; this notices when it is done.
+// Puts the sign-in page back as it was, ready for another try.
+function signInAgain(why) {
+  signInTries += 1;
+  api().cancelLogin(tool);
+  drawn.delete($('#ccThread'));
+  renderThread();
+  if (why) toast(why);
+}
+
+// The sign-in happens in the browser; this notices when it is done, or when
+// the tool gave up, so the page never waits for nothing.
 async function watchSignIn() {
   const turn = ++signInTries;
-  for (let i = 0; i < 100 && turn === signInTries; i += 1) {
-    await pause(3000);
+  for (let i = 0; i < 200 && turn === signInTries; i += 1) {
+    await pause(1500);
+    const state = await api().loginState(tool);
+    const link = $('#ccThread [data-cc-link]');
+    if (link && state?.url) {
+      link.href = state.url;
+      link.hidden = false;
+    }
     const status = await api().status(false, tool);
-    if (status.signedIn && turn === signInTries) {
+    if (turn !== signInTries) return undefined;
+    if (status.signedIn) {
       const arrive = await fadeOut('#ccThread');
       signedOut = false;
       renderThread();
@@ -468,7 +485,9 @@ async function watchSignIn() {
       loadModels();
       return toast(`Signed in to ${T().name}.`);
     }
+    if (state && !state.running) return signInAgain(state.error ? `Sign-in stopped: ${state.error}` : 'Sign-in finished, but you are not signed in. Try again.');
   }
+  return turn === signInTries ? signInAgain('Sign-in timed out. Try again.') : undefined;
 }
 
 const actions = (list) => `<div class="msg-actions">${list.map(([action, icon, label]) => `<button type="button" class="act" data-cc="${action}" title="${label}"><i class="ph ${icon}"></i><span>${label}</span></button>`).join('')}</div>`;
@@ -615,11 +634,10 @@ async function loadStatus(again) {
     return;
   }
   draw('#ccUses', status.version ? `v${escapeHtml(status.version)}` : '');
+  // The list of models does not wait for a sign-in.
+  loadModels();
   if (signedOut) $('#ccPlan').hidden = true;
-  else {
-    loadUsage();
-    loadModels();
-  }
+  else loadUsage();
   if (!busy) renderThread();
 }
 
@@ -794,7 +812,11 @@ async function attach(list) {
 async function signInNow() {
   const failed = await api().login(tool);
   if (failed) return toast(failed);
-  for (const button of document.querySelectorAll('#ccThread [data-cc-login]')) button.innerHTML = '<i class="ph ph-circle-notch cc-spin"></i> Waiting for your browser…';
+  for (const button of document.querySelectorAll('#ccThread [data-cc-login]')) {
+    button.disabled = true;
+    button.innerHTML = '<i class="ph ph-circle-notch cc-spin"></i> Waiting for your browser…';
+    button.insertAdjacentHTML('afterend', ` <a class="btn" data-cc-link target="_blank" rel="noopener noreferrer" hidden><i class="ph ph-arrow-square-out"></i> Open sign-in page</a> <button type="button" class="btn" data-cc-cancel><i class="ph ph-x"></i> Cancel</button>`);
+  }
   watchSignIn();
   return toast('Opening your browser to sign in…');
 }
@@ -1214,7 +1236,7 @@ export function initClaudeCode(host) {
     const chosen = event.target.closest('[data-appmode]');
     if (!chosen) return;
     if (on) remember(false);
-    showPicker(chosen.dataset.appmode === 'code');
+    showPicker(false);
   });
   $('#toolCaret').addEventListener('click', () => showPicker($('#toolPop').hidden));
   $('#toolPop').addEventListener('click', async (event) => {
@@ -1343,6 +1365,7 @@ export function initClaudeCode(host) {
       return $('#ccInput').focus();
     }
     if (event.target.closest('[data-cc-login]')) return signInNow();
+    if (event.target.closest('[data-cc-cancel]')) return signInAgain();
     if (event.target.closest('[data-cc-again]')) return refresh(true);
     if (event.target.closest('[data-cc-setup]')) return navigator.clipboard.writeText($('#ccThread .cc-setup').textContent).then(() => toast('Copied'));
     const act = event.target.closest('[data-cc]');

@@ -1041,6 +1041,8 @@ handleWindowControl('claude:stop', (_win, chat) => {
   stop(typeof chat === 'string' ? `claude:${chat}` : 'claude');
   for (const tool of Object.values(codeTools)) tool.stop(typeof chat === 'string' ? chat : undefined);
 });
+handleWindowControl('claude:login-state', (_win, tool) => getTool(tool).loginState());
+handleWindowControl('claude:login-cancel', (_win, tool) => getTool(tool).endLogin());
 handleWindowControl('claude:login', (_win, tool) => (getTool(tool).login() ? '' : `${CODE_TOOLS[toolNamed(tool)]} was not found on this computer.`));
 
 // A Python file is started with the Python found here, not with whatever the

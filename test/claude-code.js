@@ -460,12 +460,27 @@ async function others(js, shot) {
   const until = (test) => `for (let i = 0; i < 100 && !(${test}); i += 1) await wait(100);`;
   await js(`$('[data-appmode="code"]').click(); await wait(400);`);
   await shot('code-picker');
-  check('Code offers the three tools by name', await js(`return !$('#toolPop').hidden && $$('[data-tool-pick]').map((b) => b.innerText.trim()).join() === 'Claude Code,Codex,Antigravity' || $('#toolPop').innerText`));
+  check('Code alone opens no picker', await js(`return $('#toolPop').hidden`));
+  check('the arrow offers the three tools by name', await js(`$('#toolCaret').click(); return !$('#toolPop').hidden && $$('[data-tool-pick]').map((b) => b.innerText.trim()).join() === 'Claude Code,Codex,Antigravity' || $('#toolPop').innerText`));
   check('a click elsewhere leaves the usual Code view', await js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return $('#toolPop').hidden && !document.body.classList.contains('claude')`));
   for (const [id, name, signedOut, made] of [['codex', 'Codex', 'codex-home', 'made-by-codex.txt'], ['antigravity', 'Antigravity', 'agy-home', 'made-by-agy.txt']]) {
     await js(`$('[data-appmode="code"]').click(); await wait(200); $('[data-tool-pick="${id}"]').click(); ${until("document.body.classList.contains('claude') && $('#ccThread [data-cc-login]')")}`);
     await shot(`${id}-signin`);
+    check(`${name}'s models are in the menu`, await js(`${until("$('#ccModel').options.length > 1")} return $('#ccModel').options.length > 1 && /stand-in/i.test($('#ccModel').textContent) || $('#ccModel').textContent`));
     check(`${name} is named as itself and offers to sign in`, await js(`return $('.cc-head strong').textContent === '${name}' && $('#claudeBtn').textContent.includes('${name}') && !!$('#ccThread [data-cc-login]') && !$('#cc').innerText.includes('Claude') || $('#cc').innerText`));
+    if (id === 'codex') {
+      const at = (file) => path.join(T, signedOut, file);
+      const start = `$('#ccThread [data-cc-login]').click(); ${until("$('#ccThread [data-cc-link]:not([hidden])')")}`;
+      fs.writeFileSync(at('stall'), '');
+      await js(start);
+      check('a waiting sign-in offers its page and a way out', await js(`return $('#ccThread [data-cc-link]').href === 'https://auth.example.com/go?x=1' && !!$('#ccThread [data-cc-cancel]')`));
+      check('Cancel puts the button back', await js(`$('#ccThread [data-cc-cancel]').click(); await wait(300); return !$('#ccThread [data-cc-login]').disabled && !$('#ccThread [data-cc-link]')`));
+      await js(start);
+      fs.writeFileSync(at('refuse'), '');
+      check('a sign-in that stops says why instead of waiting', await js(`${until("!$('#ccThread [data-cc-cancel]')")} return !$('#ccThread [data-cc-login]').disabled && /port is busy/.test($('.toast').textContent) || $('.toast')?.textContent`));
+      fs.rmSync(at('refuse'));
+      fs.rmSync(at('stall'));
+    }
     await js(`$('#ccThread [data-cc-login]').click(); ${until("!$('#ccThread [data-cc-login]')")}`);
     check(`${name} signs in from that button`, !fs.existsSync(path.join(T, signedOut, 'signed-out')));
     await js(`$('#ccNew').click(); await wait(600); $('#ccInput').value='go'; $('#ccSend').click(); ${until("$('#ccSend').title === 'Send' && $('#ccThread .cc-files')")}`);

@@ -41,6 +41,26 @@ function lines(stream, heard) {
   });
 }
 
+// What a running sign-in has said: the address it wants opened, and whether it
+// is still waiting. A tool that stops early leaves its last words.
+function followSignIn(child) {
+  const state = { running: true, url: '', error: '' };
+  let said = '';
+  const heard = (data) => {
+    said = (said + data).slice(-6000);
+    state.url ||= /https:\/\/[^\s"'<>\x1b]+(?=\s)/.exec(said)?.[0] || '';
+  };
+  child.stdout?.on('data', heard);
+  child.stderr?.on('data', heard);
+  child.on('error', (error) => Object.assign(state, { running: false, error: error.message }));
+  child.on('close', (code) => {
+    state.running = false;
+    const last = said.split('\n').map((line) => line.trim()).filter(Boolean).at(-1);
+    if (code) state.error ||= (last || `it closed with code ${code}`).slice(0, 300);
+  });
+  return state;
+}
+
 /**
  * @param {{ exe: string, npm?: string[], own: RegExp, platform?: string, home?: string, env?: object, start?: Function }} options
  *   exe is the program's name, npm the script an npm install puts beside it, own
@@ -51,12 +71,15 @@ function createCli({ exe, npm, own, platform = process.platform, home = os.homed
   let search = env;
   let found = null;
   let signing = null;
+  let signIn = null;
 
   function places() {
     const local = search.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
     const folders = [
       ...String(search.PATH || search.Path || '').split(windows ? ';' : ':').filter(Boolean),
       path.join(home, '.local', 'bin'),
+      // Where Codex's own installer puts it, which an app already open has not heard of.
+      ...(windows && exe === 'codex' ? [path.join(local, 'Programs', 'OpenAI', 'Codex', 'bin')] : []),
       ...(windows ? [path.join(local, exe, 'bin'), path.join(search.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm'), path.join(local, 'Microsoft', 'WinGet', 'Links')]
         : [path.join(home, '.npm-global', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'])
     ];
@@ -123,6 +146,7 @@ function createCli({ exe, npm, own, platform = process.platform, home = os.homed
   function endLogin() {
     kill(signing);
     signing = null;
+    signIn = null;
   }
 
   // The tool's own sign-in, run out of sight. It opens the browser itself.
@@ -132,9 +156,7 @@ function createCli({ exe, npm, own, platform = process.platform, home = os.homed
     const [file, all, childEnv] = command(args);
     delete childEnv.BROWSER; // so the computer's default browser is the one opened
     signing = start(file, all, { env: childEnv, windowsHide: true, stdio: 'pipe', detached: !windows });
-    signing.on('error', () => {});
-    signing.stdout?.resume();
-    signing.stderr?.resume();
+    signIn = followSignIn(signing);
     return true;
   }
 
@@ -149,7 +171,7 @@ function createCli({ exe, npm, own, platform = process.platform, home = os.homed
     return file;
   }
 
-  return { home, env, locate, lookAgain, command, spawn: spawnIt, run, version, kill, login, endLogin, terminalScript };
+  return { home, env, locate, lookAgain, command, spawn: spawnIt, run, version, kill, login, endLogin, loginState: () => signIn, terminalScript };
 }
 
 // The skills in a folder, each a folder with a SKILL.md that names and describes it.
@@ -173,4 +195,4 @@ function skillsIn(folder) {
 // A command that may be typed into a terminal script: a slash command and plain words.
 const typedCommand = (text) => /^\/[a-z][a-z0-9:_-]*(?: [\w.:=\/-]+)*$/i.test(text);
 
-module.exports = { createCli, lines, parse, isFile, folderGone, skillsIn, typedCommand };
+module.exports = { followSignIn, createCli, lines, parse, isFile, folderGone, skillsIn, typedCommand };

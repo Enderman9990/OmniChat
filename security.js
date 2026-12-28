@@ -131,7 +131,7 @@ const CHANNELS = {
   'update:check': '', 'update:install': '',
   'claude:status': 'b? s?', 'claude:chats': 's?', 'claude:read': 's s?', 'claude:folder': 's?', 'claude:workspace': 's?', 'claude:models': 's?', 'claude:background': 's s?', 'claude:background-stop': 's s s?', 'claude:diff': 's', 'claude:warm': 'o', 'claude:aside': 'o s a?',
   'claude:usage': 's?', 'claude:terminal': 'o s', 'claude:file': 's s', 'claude:reveal': 's s', 'claude:open': 's s', 'claude:made': 's n', 'claude:save': 'o',
-  'claude:send': 'o', 'claude:stop': 's?', 'claude:login': 's?'
+  'claude:send': 'o', 'claude:stop': 's?', 'claude:login': 's?', 'claude:login-state': 's?', 'claude:login-cancel': 's?'
 };
 const TYPES = {
   s: (v) => typeof v === 'string' && v.length <= 32 * 1024 * 1024,
