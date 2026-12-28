@@ -60,7 +60,7 @@ jobs:
         env:
           WHISPER_REAL: '1'
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then export WHISPER_BUNDLED="$(ls -d dist/mac*/OmniChat.app)/Contents/Resources/bundled/whisper"; fi
+          if [ "$RUNNER_OS" = macOS ]; then export WHISPER_BUNDLED="$PWD/$(ls -d dist/mac*/OmniChat.app)/Contents/Resources/bundled/whisper"; fi
           node test/whisper.js
       # The commands are checked against the real app, which is not on the machine.
       - name: Test with the real Spotify (macOS)
