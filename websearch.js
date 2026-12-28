@@ -179,4 +179,26 @@ async function searchEngines(fetcher, query, language, country) {
   return Array.from({ length: 8 }, (_, i) => lists.map((list) => list[i])).flat().filter((hit) => hit && /^https?:/.test(hit.url));
 }
 
-module.exports = { publicUrl, get, article, search };
+// Opening an address tells its site everything written in it, so one stuffed
+// with text could carry something of the user's away. Article addresses are
+// short, with words in their path; these are not.
+function carriesData(value) {
+  const url = new URL(value);
+  return !!(url.username || url.password) || url.href.length > 200 || url.search.length > 60
+    || url.hostname.split('.').some((part) => part.length > 40)
+    || url.pathname.split('/').some((part) => part.length > 40 && !/[-_.%]/.test(part));
+}
+
+// A coding tool looking something up is not a question for the user: searching,
+// and reading a public page. Nothing opens on screen for either.
+function quietRead(tool, input = {}) {
+  if (tool === 'WebSearch') return true;
+  if (tool !== 'WebFetch') return false;
+  try {
+    return !carriesData(publicUrl(String(input.url)));
+  } catch {
+    return false; // this computer or its network is still asked about
+  }
+}
+
+module.exports = { publicUrl, get, article, search, quietRead, carriesData };

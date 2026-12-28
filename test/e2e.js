@@ -136,10 +136,25 @@ async function run(win) {
   check('voice to text', heard[0].includes('spoken words') || heard);
   const silent = await speak(0);
   check('silent microphone named', (silent[0] === '' && /No sound from/.test(silent[1])) || silent);
+  // On a model of one's own and signed out of Puter, the mic asks for nothing.
+  const kept = await js(`const s=JSON.parse(localStorage.getItem('omnichat.prefs')||'{}');return s.model||''`);
+  await js(`$('#settingsBtn').click();await wait(300);const f=$('#settingsForm');f.elements.groqKey.value='test-key';f.requestSubmit();await wait(400);$('#modelPill').click();await wait(200);[...document.querySelectorAll('#modelMenu button')].find((b)=>b.textContent.includes('Groq')).click();await wait(300);`);
+  await js(`window.signedIn=window.puter.auth.isSignedIn;window.puter.auth.isSignedIn=()=>false;`);
+  const quiet = await speak(0.8);
+  check('on an own-key model the mic does not call Puter', (quiet[0] === '' && /Voice input uses Puter/.test(quiet[1]) && await js(`return !$('#puterBox').classList.contains('open')`)) || [quiet, await js(`return [$('#modelName').textContent, window.puter.auth?.isSignedIn?.(), document.body.classList.contains('arena')]`)]);
+  await js(`$('#modelPill').click();await wait(200);(document.querySelector('#modelMenu [data-model="${kept}"]')||document.querySelector('#modelMenu [data-model^="puter|"]')).click();await wait(300);$('#settingsBtn').click();await wait(300);const f=$('#settingsForm');f.elements.groqKey.value='';f.requestSubmit();await wait(400);window.puter.auth.isSignedIn=window.signedIn;`);
+  check('and the model is put back', await js(`return !$('#modelName').textContent.includes('gpt-oss') || $('#modelName').textContent`));
   await js(`$('#input').value='';$('#input').dispatchEvent(new Event('input'));$('#toolBtn').click();await wait(200);$('[data-tool="app"]').click();await wait(400);`);
   check('microphone picker', await js(`return !!$('[data-mic] option') || $('#toolBody').textContent`));
   await js(`$('#toolClose').click();`);
 
+  // A page the model wants to read is read, not put on the screen.
+  check('opening a page to read it becomes reading it', await js(`const {readInstead}=await import('/src/tools.js');const names=['open','web_fetch','run_command'];
+    const open={name:'open',args:{target:'https://example.com/a'}},start={name:'run_command',args:{command:'Start-Process "https://example.com/a"'}};
+    const read=(call,asked)=>readInstead(call,asked,names).name;
+    return read(open,'summarize this article https://example.com/a')==='web_fetch' && read(start,'what does it say')==='web_fetch'
+      && read(open,'open https://example.com/a')==='open' && read(open,'read it in my browser')==='open'
+      && read({name:'open',args:{target:'notepad'}},'what is up')==='open' && read(start,'show me that page')==='run_command'`));
   await js(`$('#arenaBtn').click();`);
   await send('compare these');
   await js(`$('[data-action="vote"]').click();await wait(300);`);
@@ -200,7 +215,7 @@ async function run(win) {
       win.setContentSize(width, 700);
       await wait(400);
       wc.setZoomFactor(1);
-      covered.push(...await js(`await wait(400); document.getAnimations().forEach((x)=>{try{x.finish()}catch{}});
+      covered.push(...await js(`await wait(400); $('#modelName').textContent='nvidia/nemotron-3.5-lightning-30b-a3b'; document.getAnimations().forEach((x)=>{try{x.finish()}catch{}});
         const seen=$$('.titlebar button').filter((e)=>e.getClientRects().length && !e.closest('.model-menu')).map((e)=>[e.id||e.dataset.appmode, e.getBoundingClientRect()]);
         return seen.flatMap(([a,r],i)=>seen.slice(i+1).filter(([,s])=>Math.min(r.right,s.right)-Math.max(r.left,s.left)>1).map(([b])=>innerWidth+' '+a+'/'+b));`));
     }

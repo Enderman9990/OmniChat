@@ -6,7 +6,7 @@ import { CODE_FILE, RUNNABLE_FILE, canSee, withFiles } from './files.js';
 import { chooseRoute, describeError, streamChat, stripThoughts, traits } from './providers.js';
 import { projectPrompt } from './projects.js';
 import { CALL_IT, dropCode, factNote, handedBack, needsTools, routeTools, runaway, searchFirst, takeOver, tidy, wantsCode } from './local-model.js';
-import { MAX_STEPS, availableTools, compact, laterCalls, likelyTools, nativeTools, parseCall, resultMessage, summarize, toolMemory, toolPrompt, unlessStopped, visibleText } from './tools.js';
+import { MAX_STEPS, availableTools, compact, laterCalls, likelyTools, nativeTools, parseCall, readInstead, resultMessage, summarize, toolMemory, toolPrompt, unlessStopped, visibleText } from './tools.js';
 
 const PERSONAS = {
   default: '',
@@ -301,7 +301,7 @@ async function converse(turn, reveal) {
   const { reply, kind } = turn;
   for (; ; turn.step += 1) {
     const part = await nextPart(turn, reveal);
-    const call = findCall(turn, part);
+    const call = readInstead(findCall(turn, part), turn.asked, turn.names);
     if (!call) {
       if (askAgain(turn, part)) continue;
       return;

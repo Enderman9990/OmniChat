@@ -95,8 +95,17 @@ function currentModel() {
 
 function modelB() {
   const models = listModels(settings);
-  return models.find((m) => m.id === prefs.modelB) || models[3];
+  const chosen = models.find((m) => m.id === prefs.modelB);
+  if (chosen) return chosen;
+  // Until one is picked, comparing never asks a person on their own key or
+  // computer to sign in to Puter.
+  if (puterSignedIn() || currentModel().provider === 'puter') return models[3];
+  return models.find((m) => m.provider !== 'puter' && m.id !== currentModel().id) || currentModel();
 }
+
+// Puter's sign-in opens only for someone who chose a Puter model.
+const puterSignedIn = () => window.puter?.auth?.isSignedIn?.() === true;
+const usesPuter = () => (prefs.arena ? [currentModel(), modelB()] : [currentModel()]).some((m) => m.provider === 'puter');
 
 const SLOTS = {
   A: { suffix: '', key: 'model', current: currentModel },
@@ -333,11 +342,13 @@ const messageView = (message) => messageMarkup(message, {
   shown: streams.get(message.id)?.shown,
   editing: message.id === editingId,
   voted: !!message.arena && prefs.votes[message.arena]?.id === message.id,
-  cheaper: fallbackEntry(message).model
+  cheaper: fallbackEntry(message)?.model
 });
 
-// After a failure, offer a cheaper free model.
+// After a failure, offer a cheaper free model. They are Puter's, so not to
+// someone who does not use Puter.
 function fallbackEntry(message) {
+  if (!puterSignedIn() && !message.modelId?.startsWith('puter|')) return undefined;
   const models = listModels(settings);
   const pick = (name) => models.find((m) => m.id === `puter|${name}`);
   return message.modelId === 'puter|claude-haiku-5-5' ? pick('google/gemini-3.8-flash') : pick('claude-haiku-5-5');
@@ -605,7 +616,9 @@ function generate(chat, only) {
 
 // Runs a scheduled prompt in a chat of its own, without leaving the one open.
 async function runSchedule(schedule) {
-  const entry = listModels(settings).find((m) => m.id === schedule.model) || currentModel();
+  let entry = listModels(settings).find((m) => m.id === schedule.model) || currentModel();
+  // Nobody pressed anything, so no sign-in may open.
+  if (entry.provider === 'puter' && !puterSignedIn() && currentModel().provider !== 'puter') entry = currentModel();
   const chat = { id: store.uid(), title: `${schedule.title} · ${new Date().toLocaleDateString()}`, createdAt: Date.now(), updatedAt: Date.now(), messages: [{ id: store.uid(), role: 'user', content: schedule.prompt }] };
   const reply = { id: store.uid(), role: 'assistant', content: '', model: entry.model, modelId: entry.id };
   chat.messages.push(reply);
@@ -1280,6 +1293,7 @@ $('#closeCancel').addEventListener('click', () => closeChoice('cancel'));
 start('Voice input', () => initVoice({
   button: $('#micBtn'),
   device: () => prefs.mic,
+  allowed: () => puterSignedIn() || usesPuter(),
   bars: $('#bars'),
   toast,
   onText: (text) => {

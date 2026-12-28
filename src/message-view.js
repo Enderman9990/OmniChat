@@ -65,7 +65,7 @@ export function messageMarkup(message, { shown, editing, voted, cheaper }) {
     body = `<div class="reply"><div class="markdown" dir="auto">${renderMarkdown(text)}</div></div>`;
   }
   const notes = [
-    message.error ? `<div class="error-card"><i class="ph-fill ph-warning-circle"></i><span>${escapeHtml(message.error)}</span></div>${fallbackButton(cheaper)}` : '',
+    message.error ? `<div class="error-card"><i class="ph-fill ph-warning-circle"></i><span>${escapeHtml(message.error)}</span></div>${cheaper ? fallbackButton(cheaper) : ''}` : '',
     message.stopped ? '<div class="stopped">Stopped</div>' : ''
   ].join('');
   const actions = streaming ? '' : `<div class="msg-actions">${message.content ? copyButton() : ''}${action('regenerate', 'ph-arrows-clockwise', 'Regenerate')}${action('retry-with', 'ph-shuffle', 'Retry with')}${action('fork', 'ph-git-fork', 'Branch')}${voteButton(message, voted)}${message.cost === undefined ? '' : `<span class="cost" title="Estimated from text length and list price">≈$${message.cost < 0.01 ? message.cost.toFixed(4) : message.cost.toFixed(2)}</span>`}</div>`;

@@ -93,6 +93,19 @@ export function nativeTools(tools) {
   });
 }
 
+// A model that opens a page to read it would put it on the user's screen. Unless
+// they asked to see it, it is read quietly instead.
+export function readInstead(call, asked, names) {
+  if (!call || call.broken || !names.includes('web_fetch')) return call;
+  const url = call.name === 'open' ? String(call.args.target || '').trim()
+    : call.name === 'run_command' ? /^\s*(?:start|start-process|explorer(?:\.exe)?|xdg-open|open)\s+(?:""\s+)?["']?(https?:\/\/[^\s"'&|;]+)["']?\s*$/i.exec(String(call.args.command || ''))?.[1] : '';
+  if (!/^https?:\/\//i.test(url || '')) return call;
+  const said = String(asked || '').replace(/https?:\/\/\S+/g, ' ');
+  const seen = /\bbrowser\b/i.test(said)
+    || (!/\b(read|summar\w*|article|explain|tl;?dr|what|about)\b/i.test(said) && /\b(open|show|visit|launch|go to|pull up|bring up|take me|play|watch)\b/i.test(said));
+  return seen ? call : { ...call, name: 'web_fetch', args: { url } };
+}
+
 // brief is for providers that get each tool's full description beside this
 // text: saying it twice would only use up the key's limit.
 export function toolPrompt(tools, local = false, brief = false) {
@@ -111,7 +124,7 @@ To use a tool, end your reply with ${local ? 'exactly one call' : 'the call'} in
 <tool_call>{"name":"tool_name","arguments":{"key":"value"}}</tool_call>${local ? '' : '\nWhen several calls do not depend on each other (writing several files, several searches or lookups), put them all in the same reply, one after another: every reply counts against the request limit.'}
 Rules:
 - When a question needs current information (news, prices, versions, weather, anything recent), use web_search first without being asked.
-- When the user gives a link, or asks about an article, read it with web_fetch. If they say nothing else about it, summarize it: one line on what it is, then the key points as a short list.
+- When the user gives a link, or asks about an article, read it with web_fetch, without asking first. Never open it on their screen unless they ask to see it. If they say nothing else about it, summarize it: one line on what it is, then the key points as a short list.
 - If a result says there is more, read the rest with "offset" before you summarize or rewrite it.
 - After a search, answer from what the articles say, not from memory: keep names, numbers and dates exactly as written, and give the links you used. If they do not answer the question, search again with different words. If a site refuses, use another result.
 - Do what the user asks with the tools instead of telling them how. Relative file paths are in the workspace; full paths and ~ reach the rest of the computer.

@@ -151,6 +151,8 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - Antigravity cannot stop to ask while it runs inside another app, so a step that needs a yes is refused unless you choose **Accept edits** or **Full access**. Only the chats started here are listed for it
 - Install them first: [Codex CLI](https://developers.openai.com/codex/cli), [Antigravity CLI](https://antigravity.google/docs/install)
 
+Web searches and public pages that Claude Code wants to read are fetched without asking, and nothing opens on your screen. Voice input and Arena compare only open Puter's sign-in when you are using a Puter model.
+
 ### Appearance
 - Ten accent colors, any exact color by picker or code, and six dark backgrounds
 - Text and controls scale to your screen by themselves, or pick Auto, Small, Normal, Large or an exact size under Toolbox, App. The app opens maximized

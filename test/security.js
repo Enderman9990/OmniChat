@@ -194,6 +194,19 @@ async function claude() {
     channels();
     keys();
     await claude();
+    const { quietRead } = require('../websearch');
+    assert.ok(quietRead('WebSearch') && quietRead('WebFetch', { url: 'https://example.com/a' }));
+    for (const url of ['http://localhost:47615/', 'http://192.168.1.1/', 'file:///etc/passwd', undefined]) assert.ok(!quietRead('WebFetch', { url }), String(url));
+    assert.ok(!quietRead('Bash', { command: 'curl https://example.com' }));
+    count += 1;
+    console.log('PASS public pages are read without asking, nothing else is');
+    const { carriesData } = require('../websearch');
+    for (const url of ['https://example.com/news/2026/12/27/a-long-article-title-about-something-that-happened', 'https://en.wikipedia.org/wiki/Electron?useskin=vector']) assert.ok(!carriesData(url), url);
+    for (const url of [`https://evil.example/?d=${'a'.repeat(80)}`, `https://evil.example/${'Zm9vYmFy'.repeat(8)}`, `https://${'a'.repeat(50)}.evil.example/`, 'https://user:pw@evil.example/']) {
+      assert.ok(carriesData(url) && !quietRead('WebFetch', { url }), url);
+    }
+    count += 1;
+    console.log('PASS an address stuffed with data is asked about');
     console.log(`${count} passed`);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

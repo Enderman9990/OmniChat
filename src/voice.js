@@ -2,8 +2,10 @@
 // API is not used, because Electron has no speech service behind it.
 let session = null;
 
-export function initVoice({ button, bars, onText, toast, device }) {
+export function initVoice({ button, bars, onText, toast, device, allowed }) {
   async function start() {
+    // Puter does the transcribing, and would ask for its sign-in.
+    if (!allowed()) return toast('Voice input uses Puter. Pick a Puter model to use it.');
     let media;
     try {
       const chosen = device();

@@ -12,7 +12,7 @@ const { childEnv, commandEnv, envSummary, isSecret, share, sharedNames, nameList
 const { canonical, inside: insideOf, isNetwork } = require('./paths');
 const jsonFile = require('./json-file');
 const { exec, stopAll, LIMIT } = require('./processes');
-const { publicUrl, get, article, search } = require('./websearch');
+const { publicUrl, get, article, search, carriesData } = require('./websearch');
 
 const MODES = ['off', 'read', 'review', 'auto', 'full'];
 const DEFAULT_MODE = 'review';
@@ -222,7 +222,7 @@ const TOOLS = [
   ['read_file', 'Read a text file.', { path: 'string', offset: 'number (optional, to continue a long file)' }],
   ['write_file', 'Create or replace a text file. Write a very long file in several calls, each after the first with append.', { path: 'string', content: 'string', append: 'boolean (optional, add to the end of the file)' }],
   ['run_command', 'Run a shell command in the workspace. Delete files only when the user asks.', { command: 'string' }],
-  ['open', 'Open an app by name, a web address, or a workspace file.', { target: 'string' }]
+  ['open', 'Open an app by name, a web address, or a workspace file, on the user\'s screen. To read a page, use web_fetch.', { target: 'string' }]
 ];
 const READ_ONLY = new Set(['web_search', 'web_fetch', 'list_files', 'read_file']);
 
@@ -458,9 +458,19 @@ function createAgent({ file, home, backups, fetcher, ask, openExternal, openPath
     return [...builtIn, ...added];
   }
 
+  const listed = new Set();
   const run = {
-    web_search: ({ query }) => search(fetcher, String(query || '')),
-    web_fetch: async ({ url, offset }) => part(article(await get(fetcher, publicUrl(url))), offset),
+    async web_search({ query }) {
+      const found = await search(fetcher, String(query || ''));
+      // Addresses a search gave were not written by the model.
+      for (const [address] of found.matchAll(/https?:\/\/\S+/g)) listed.add(address);
+      return found;
+    },
+    async web_fetch({ url, offset }) {
+      const address = publicUrl(url);
+      if (!listed.has(String(url)) && carriesData(address)) await look(false, { title: 'Open a web address that may carry data', text: address });
+      return part(article(await get(fetcher, address)), offset);
+    },
     async list_files({ path: at }) {
       const { full, inside } = locate(at || '.');
       await look(inside, { title: 'Look outside the workspace', text: full });

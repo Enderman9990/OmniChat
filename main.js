@@ -9,6 +9,7 @@ const updater = require('./updater');
 const shortcuts = require('./shortcuts');
 const { cleanOld } = require('./cleanup');
 const security = require('./security');
+const { quietRead } = require('./websearch');
 const { canonical, inside, isNetwork } = require('./paths');
 const { createClaudeCode, toolView } = require('./claude-code');
 const { createCodex } = require('./claude-code/codex');
@@ -1019,6 +1020,7 @@ handleWindowControl('claude:send', async (win, request) => {
   return getTool(options.tool).send(options, {
     event: (event) => { if (!win.isDestroyed()) win.webContents.send('claude:event', { ...event, chat }); },
     ask: (tool, input) => {
+      if (quietRead(tool, input)) return Promise.resolve(true);
       const command = typeof input.command === 'string' ? input.command : '';
       // A change is asked about as the lines it takes out and puts in.
       const view = toolView('', tool, input);
