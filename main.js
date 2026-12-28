@@ -1,6 +1,7 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, Menu, dialog, session, Tray, globalShortcut, nativeImage, net, systemPreferences, screen, clipboard, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, dialog, session, Tray, globalShortcut, nativeImage, net, systemPreferences, screen, clipboard, Notification, protocol } = require('electron');
+const { createNim, SCHEME: NIM } = require('./nim');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -10,6 +11,8 @@ const { cleanOld } = require('./cleanup');
 const security = require('./security');
 const { canonical, inside, isNetwork } = require('./paths');
 const { createClaudeCode, toolView } = require('./claude-code');
+const { createCodex } = require('./claude-code/codex');
+const { createAntigravity } = require('./claude-code/antigravity');
 const { createAgent, stopAll, snapshot, risk, parseServers, startsProgram } = require('./agent');
 const { createRunner } = require('./runner');
 const { guard } = require('./webguard');
@@ -38,6 +41,7 @@ const path = require('node:path');
 // real web origin. The port is fixed because localStorage is keyed by origin.
 const PORT = 47615;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
+protocol.registerSchemesAsPrivileged([{ scheme: NIM, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 // Without this, a run from source shows Electron's own icon.
 const ICON = path.join(__dirname, 'assets/icon.png');
 
@@ -614,6 +618,7 @@ ipcMain.on('keys:set', (event, name, value, base) => {
 
 // Puts the keys into the app's own requests as they leave.
 function addKeys() {
+  protocol.handle(NIM, createNim({ origin: ORIGIN, keys: getKeys, fetch: (url, options) => net.fetch(url, options) }));
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (details, done) => {
     const own = !!mainWindow && details.webContentsId === mainWindow.webContents.id && !details.frame?.parent;
     done({ requestHeaders: own ? getKeys().headers(details.url, details.requestHeaders) : details.requestHeaders });
@@ -803,21 +808,41 @@ handleWindowControl('code:external', async (_win, request) => {
 });
 
 // Claude Code, the tool installed on this computer, driven from the Code section.
-let claudeCode = null;
-const getClaude = () => (claudeCode ||= createClaudeCode({ profile: () => getAgent().info().claudeEnv }));
+// Codex and Antigravity are driven the same way; the page says which it means.
+const CODE_TOOLS = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+const codeTools = {};
+const toolNamed = (name) => (Object.hasOwn(CODE_TOOLS, name) ? name : 'claude');
+function getTool(name) {
+  const tool = toolNamed(name);
+  codeTools[tool] ||= tool === 'codex' ? createCodex() : tool === 'antigravity' ? createAntigravity({ store: path.join(app.getPath('userData'), 'antigravity-chats.json') })
+    : createClaudeCode({ profile: () => getAgent().info().claudeEnv });
+  return codeTools[tool];
+}
 const claudeFolders = new Set(); // folders picked here, besides those chats ran in
 let fullAccessAllowed = false;
-handleWindowControl('claude:status', (_win, again) => getClaude().status(again === true));
-handleWindowControl('claude:chats', () => getClaude().chats());
-handleWindowControl('claude:read', (_win, id) => getClaude().read(String(id)));
+handleWindowControl('claude:status', (_win, again, tool) => getTool(tool).status(again === true));
+handleWindowControl('claude:chats', (_win, tool) => getTool(tool).chats());
+handleWindowControl('claude:read', (_win, id, tool) => getTool(tool).read(String(id)));
+handleWindowControl('claude:background', (_win, id, tool) => getTool(tool).background?.(String(id)) || []);
+handleWindowControl('claude:background-stop', (_win, id, processId, tool) => getTool(tool).stopBackground?.(String(id), String(processId)) || false);
+handleWindowControl('claude:models', (_win, tool) => getTool(tool).models?.() || []);
+// What changed in a chat's folder, for the side panel. Nothing the folder's Git
+// settings name is run to make it.
+handleWindowControl('claude:diff', (_win, cwd) => {
+  if (!knownFolder(cwd)) return { error: 'That folder is not part of a chat.' };
+  return new Promise((resolve) => {
+    require('child_process').execFile('git', ['-c', 'core.fsmonitor=false', '-C', cwd, 'diff', '--no-ext-diff', '--no-textconv', 'HEAD'],
+      { windowsHide: true, timeout: 30000, maxBuffer: 8 * MOST }, (error, stdout) => resolve(error ? { error: 'This folder has no Git history to compare with.' } : { text: stdout.slice(0, 200000) }));
+  });
+});
 // A new chat gets a folder of its own unless another is chosen. An empty one
 // that no chat used yet is taken again, so they do not pile up.
-handleWindowControl('claude:workspace', () => {
-  const used = new Set(getClaude().chats().map((chat) => path.resolve(chat.cwd)));
+handleWindowControl('claude:workspace', async (_win, tool) => {
+  const used = new Set((await getTool(tool).chats()).map((chat) => path.resolve(chat.cwd)));
   const day = new Date().toLocaleDateString('sv');
   try {
     for (let n = 1; ; n += 1) {
-      const folder = path.join(app.getPath('documents'), 'OmniChat Claude', n === 1 ? day : `${day}-${n}`);
+      const folder = path.join(app.getPath('documents'), `OmniChat ${toolNamed(tool) === 'claude' ? 'Claude' : CODE_TOOLS[tool]}`, n === 1 ? day : `${day}-${n}`);
       if (used.has(folder)) continue;
       fs.mkdirSync(folder, { recursive: true });
       if (fs.readdirSync(folder).length) continue;
@@ -828,14 +853,15 @@ handleWindowControl('claude:workspace', () => {
     return null;
   }
 });
-handleWindowControl('claude:folder', async (win) => {
-  const picked = await dialog.showOpenDialog(win, { title: 'Folder for Claude Code', properties: ['openDirectory', 'createDirectory'] });
+handleWindowControl('claude:folder', async (win, tool) => {
+  const picked = await dialog.showOpenDialog(win, { title: `Folder for ${CODE_TOOLS[toolNamed(tool)]}`, properties: ['openDirectory', 'createDirectory'] });
   if (picked.canceled) return null;
   claudeFolders.add(picked.filePaths[0]);
   return picked.filePaths[0];
 });
 // It reads and changes files there, so the page may not name any folder it likes.
-const knownFolder = (folder) => claudeFolders.has(folder) || getClaude().chats().some((chat) => chat.cwd === folder);
+const knownFolder = (folder) => claudeFolders.has(folder) || Object.values(codeTools).some((tool) => (tool.folders ? tool.folders().includes(folder) : tool.chats().some((chat) => chat.cwd === folder)))
+  || getTool('claude').chats().some((chat) => chat.cwd === folder);
 // Claude Code reads its extra MCP servers from a file only this user can read,
 // so that keys in it do not show in the list of running programs.
 function claudeMcp() {
@@ -851,19 +877,19 @@ handleWindowControl('claude:warm', (_win, request) => {
   const options = cleanOptions(request);
   // Full access is asked about when something is sent, not before.
   if (!knownFolder(options.cwd) || (options.mode === 'bypassPermissions' && !fullAccessAllowed)) return [];
-  return getClaude().warm(options);
+  return getTool(options.tool).warm(options);
 });
 handleWindowControl('claude:aside', (_win, request, question, history) => {
   const options = cleanOptions(request);
   if (!knownFolder(options.cwd) || (options.mode === 'bypassPermissions' && !fullAccessAllowed)) return { ok: false, error: 'Send a message in this chat first.' };
-  return getClaude().aside(options, String(question), Array.isArray(history) ? history : []);
+  return getTool(options.tool).aside(options, String(question), Array.isArray(history) ? history : []);
 });
-handleWindowControl('claude:usage', () => getClaude().usage());
+handleWindowControl('claude:usage', (_win, tool) => getTool(tool).usage());
 // A command that needs Claude Code's own screen is opened there.
 handleWindowControl('claude:terminal', (_win, request, typed) => {
   const options = cleanOptions(request);
   if (!knownFolder(options.cwd)) return 'Choose the folder for this chat first.';
-  const script = getClaude().terminalScript(options, String(typed));
+  const script = getTool(options.tool).terminalScript(options, String(typed));
   return script ? openTerminal(script) : 'That command could not be opened.';
 });
 // Where a name leads within a chat's folders, links followed; null when outside.
@@ -984,12 +1010,13 @@ handleWindowControl('claude:send', async (win, request) => {
   const owner = `claude:${chat}`;
   const count = () => `${stops[owner] || 0}.${stops.claude || 0}`;
   const asked = count();
+  const name = CODE_TOOLS[toolNamed(options.tool)];
   if (options.mode === 'bypassPermissions' && !fullAccessAllowed) {
-    fullAccessAllowed = await askUser({ title: 'Give Claude Code full access?', text: options.cwd, risk: { level: 'high', reason: 'It will change files and run commands without asking' } }, owner);
+    fullAccessAllowed = await askUser({ title: `Give ${name} full access?`, text: options.cwd, risk: { level: 'high', reason: 'It will change files and run commands without asking' } }, owner);
     if (!fullAccessAllowed) return { ok: false, error: 'Full access was not given.' };
   }
   if (asked !== count()) return { ok: false, stopped: true };
-  return getClaude().send(options, {
+  return getTool(options.tool).send(options, {
     event: (event) => { if (!win.isDestroyed()) win.webContents.send('claude:event', { ...event, chat }); },
     ask: (tool, input) => {
       const command = typeof input.command === 'string' ? input.command : '';
@@ -1002,17 +1029,17 @@ handleWindowControl('claude:send', async (win, request) => {
       try {
         where = typeof aimed === 'string' ? `Path: ${canonical(path.resolve(options.cwd, aimed))}` : command ? `In: ${canonical(options.cwd)}` : input.url ? `Goes to: ${input.url}` : '';
       } catch { where = `Path: ${aimed}`; }
-      const passed = command ? security.envSummary() + (getAgent().info().claudeEnv ? '\nIts own sign-in variables are passed on too.' : '') : '';
-      return askUser({ title: `Claude Code wants to use ${tool}`, text: [command || change || JSON.stringify(input, null, 2), where, passed].filter(Boolean).join('\n\n').slice(0, 20000),
+      const passed = command ? security.envSummary() + (toolNamed(options.tool) === 'claude' && getAgent().info().claudeEnv ? '\nIts own sign-in variables are passed on too.' : '') : '';
+      return askUser({ title: `${name} wants to use ${tool}`, text: [command || change || JSON.stringify(input, null, 2), where, passed].filter(Boolean).join('\n\n').slice(0, 20000),
         risk: command ? risk(command) : { level: 'medium', reason: 'Changes or reads something on this computer' } }, owner);
     }
   });
 });
 handleWindowControl('claude:stop', (_win, chat) => {
   stop(typeof chat === 'string' ? `claude:${chat}` : 'claude');
-  getClaude().stop(typeof chat === 'string' ? chat : undefined);
+  for (const tool of Object.values(codeTools)) tool.stop(typeof chat === 'string' ? chat : undefined);
 });
-handleWindowControl('claude:login', () => (getClaude().login() ? '' : 'Claude Code was not found on this computer.'));
+handleWindowControl('claude:login', (_win, tool) => (getTool(tool).login() ? '' : `${CODE_TOOLS[toolNamed(tool)]} was not found on this computer.`));
 
 // A Python file is started with the Python found here, not with whatever the
 // computer has set for .py files, which can be wrong.
@@ -1143,8 +1170,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', showWindow);
   app.on('will-quit', () => {
-    claudeCode?.stop();
-    claudeCode?.endLogin();
+    for (const tool of Object.values(codeTools)) tool.stop();
+    for (const tool of Object.values(codeTools)) tool.endLogin();
   });
   app.on('activate', showWindow);
   app.on('before-quit', () => { quitting = true; });

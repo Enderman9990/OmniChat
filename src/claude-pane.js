@@ -4,7 +4,7 @@ import { $, escapeHtml, toast } from './dom.js';
 import { renderMarkdown } from './markdown.js';
 
 const PREVIEWED = /\.(html?|svg|md)$/i;
-const ICON = { file: 'ph-file-text', live: 'ph-pencil-simple', side: 'ph-chats-circle' };
+const ICON = { file: 'ph-file-text', live: 'ph-pencil-simple', side: 'ph-chats-circle', text: 'ph-git-diff' };
 let host = null; // { prefs, persistPrefs, ask(question, history), save(request), leave(element) }
 let tabs = [];
 let selected = null;
@@ -122,12 +122,16 @@ function sideBody(tab) {
   $('#ccPaneBody textarea').value = tab.draft;
 }
 
+function textBody(tab) {
+  $('#ccPaneBody').innerHTML = `<div class="markdown cc-doc">${renderMarkdown(tab.text)}</div>`;
+}
+
 function renderBody() {
   const tab = current();
   const body = $('#ccPaneBody');
   body.innerHTML = '';
   if (!tab) return;
-  ({ file: fileBody, view: viewBody, live: liveBody, side: sideBody })[tab.kind](tab);
+  ({ file: fileBody, view: viewBody, live: liveBody, side: sideBody, text: textBody })[tab.kind](tab);
 }
 
 function select(id) {
@@ -175,6 +179,13 @@ export function openFileTab(cwd, found) {
 export function openDraft(cwd, name, text) {
   const tab = { id: `tab-${count += 1}`, kind: 'file', path: null, cwd, rel: name, name, saved: null, draft: text, view: 'code' };
   titled(tab);
+  show(tab);
+}
+
+// Something the app has to show, written as markdown: a diff, the commands, usage.
+export function openText(title, text) {
+  const tab = tabs.find((item) => item.kind === 'text' && item.title === title) || { id: `tab-${count += 1}`, kind: 'text', title };
+  tab.text = text;
   show(tab);
 }
 

@@ -2,11 +2,12 @@
 const { app } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { createKeys } = require('../keys');
+const { createNim } = require('../nim');
 
 let failed = 0;
 const check = (name, value) => (value === true || (failed += 1), console.log(value === true ? 'PASS' : 'FAIL', name, value === true ? '' : JSON.stringify(value)));
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   try {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'omni-keys-')), 'keys.json');
     const keys = createKeys({ file, seal: (k) => `s${k}`, open: (k) => k.slice(1) });
@@ -16,6 +17,13 @@ app.whenReady().then(() => {
     const opened = keys.readable('https://api.openai.com/v1/responses', { 'Content-Type': ['a'], 'access-control-allow-origin': ['x'] }, 'http://app');
     check('only key providers\' answers are made readable', opened['Access-Control-Allow-Origin'][0] === 'http://app' && !opened['access-control-allow-origin'] && opened['Content-Type'][0] === 'a'
       && !keys.readable('https://example.com/', { a: ['b'] }, 'http://app')['Access-Control-Allow-Origin']);
+    const asked = [];
+    const nim = createNim({ origin: 'http://app', keys: () => keys, fetch: async (url, options) => { asked.push({ url, ...options }); return new Response('ok', { status: 200 }); } });
+    const held = keys.set('nvidiaKey', 'secret');
+    const ask = (from) => nim(new Request('omni-nim://api/v1/chat/completions', { method: 'POST', headers: { origin: from, authorization: `Bearer ${held}` }, body: '{}' }));
+    const answer = await ask('http://app');
+    check('NVIDIA requests leave with the key, to NVIDIA only', asked[0].url === 'https://integrate.api.nvidia.com/v1/chat/completions' && asked[0].headers.Authorization === 'Bearer secret' && answer.headers.get('access-control-allow-origin') === 'http://app');
+    check('and another page gets nothing', (await ask('null')).status === 403 && asked.length === 1);
     fs.rmSync(path.dirname(file), { recursive: true, force: true });
   } catch (error) {
     check(error.stack, false);

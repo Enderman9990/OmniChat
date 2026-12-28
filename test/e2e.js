@@ -444,7 +444,7 @@ async function run(win) {
     music.running = true;
     await wait(7500);
     await shot('spotify');
-    check('it shows what is playing, as plain text', await js(`const s=$('.spotify');return s.classList.contains('open') && !s.inert && s.offsetHeight>60 && $('.spotify-text b').textContent==='<b>Song</b>' && $('[data-spotify="toggle"]').title==='Pause' && s.innerText.includes('0:30') || s.outerHTML`));
+    check('it shows what is playing, as plain text', await js(`const s=$('.spotify');return s.classList.contains('open') && !s.inert && s.offsetHeight>60 && $('.spotify-text b').textContent==='<b>Song</b>' && $('[data-spotify="toggle"]').title==='Pause' && /0:3\\d/.test(s.innerText) || s.outerHTML`));
     await js(`$('[data-spotify="toggle"]').click();await wait(300);$('[data-spotify="next"]').click();await wait(300)`);
     check('its buttons reach Spotify', music.asked.join() === 'toggle,next' && await js(`return $('[data-spotify="toggle"]').title`) === 'Play' || music.asked);
     // Moving within the song: by the bar, the keys and the two quiet buttons.
@@ -460,6 +460,11 @@ async function run(win) {
     await js(`const b=$('.spotify-line input');b.value=10;b.dispatchEvent(new Event('input'));b.dispatchEvent(new Event('change'));await wait(400)`);
     check('a refused jump goes back', await barAt() === 80 || await barAt());
     music.refuses = false;
+    music.live = Date.now();
+    const ticks = await js(`await wait(2500);const seen=[];for(let i=0;i<50;i++){await wait(100);const n=Number($('.spotify-side small').textContent.split(':')[1]);if(seen.at(-1)!==n)seen.push(n);}return seen`);
+    check('the clock counts every second, none twice or passed over', ticks.length >= 4 && ticks.every((n, i) => !i || n === ticks[i - 1] + 1) || ticks);
+    music.live = 0;
+    await wait(1800);
 
     // The cover: a logo without one, a picture with one, a new one per song.
     check('without a cover the logo shows', await js(`return !$('.spotify-cover img') && !!$('.spotify-cover .ph-spotify-logo')`));
@@ -878,7 +883,8 @@ keyStore.createKeys = (options) => {
 // Spotify is played by a stand-in, so nobody's music is touched.
 const music = { supported: true, running: false, playing: true, title: '<b>Song</b>', artist: 'Band', position: 30, duration: 120, asked: [] };
 require(path.join(root, 'spotify.js')).createSpotify = () => ({
-  state: async () => music,
+  // `live` makes the song really play, from 40 seconds in.
+  state: async () => (music.live ? { ...music, playing: true, position: 40 + (Date.now() - music.live) / 1000 } : music),
   control: async (action, seconds) => {
     music.asked.push(action === 'seek' ? `seek ${seconds}` : action);
     if (action === 'toggle') music.playing = !music.playing;

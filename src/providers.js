@@ -18,6 +18,7 @@ const PROVIDERS = {
   openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', native: true, patient: true },
   openrouter: { label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', native: true },
   groq: { label: 'Groq', base: 'https://api.groq.com/openai/v1', native: true, tight: true },
+  nvidia: { label: 'NVIDIA NIM', base: 'omni-nim://api/v1', native: true },
   custom: { label: 'Custom', slowStart: true }
 };
 // Needing no key: Puter's models and the ones on this computer.
@@ -669,9 +670,15 @@ export async function listProviderModels(provider, settings) {
   const headers = key ? { Authorization: `Bearer ${key}` } : {};
   // OpenRouter lists its models to anyone, so the key is checked on its own.
   if (provider === 'openrouter') await check(await fetch(`${base}/key`, { headers, signal }));
+  // NVIDIA lists its models to anyone too. An empty question costs nothing, and
+  // only a wrong key is refused outright.
+  if (provider === 'nvidia') {
+    const probe = await fetch(`${base}/chat/completions`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'nvidia/nemotron-3.5-lightning-30b-a3b', messages: [] }), signal });
+    if (probe.status === 401 || probe.status === 403) await check(probe);
+  }
   const response = await fetch(`${base}/models`, { headers, signal });
   await check(response);
-  const ids = (await response.json()).data.map((m) => m.id).filter((id) => !/whisper|tts|embed|guard/i.test(id));
+  const ids = (await response.json()).data.map((m) => m.id).filter((id) => !/whisper|tts|embed|guard|safety|retriever|nvclip|detector|gliner|translate|decider|decision|calibration|topic-control/i.test(id));
   if (provider !== 'openai') return ids.sort();
   return ids.filter((id) => /^(gpt|o\d|chatgpt)/.test(id) && !/audio|image|realtime|transcribe|instruct|search|\d{4}-\d\d-\d\d$/.test(id)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 }

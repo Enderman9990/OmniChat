@@ -47,7 +47,7 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 ### Models
 - **No API key, on Puter.js limited free or paid credits:** Claude Sonnet 5.6 and Haiku 5.5, Gemini 3.8 Flash and 4 Argon, GPT-5.5 and Gemma 4 through Puter.js (User-Pays)
 - **Add more models:** search Puter's full catalog with prices; expensive models are marked *(uses Puter credit fast)*
-- **Bring your own keys:** Google Gemini, Claude, OpenAI, OpenRouter, Groq, or any OpenAI-compatible endpoint, including local servers
+- **Bring your own keys:** Google Gemini, Claude, OpenAI, OpenRouter, Groq, NVIDIA NIM, or any OpenAI-compatible endpoint, including local servers
 - **Ollama:** if it is running, its models appear in the model menu by themselves. No key, no credit limit, and the chat stays on your computer
 - **Local models pick the right help:** a plain answer, a web search, your computer or your MCP tools. They write code when you ask for it or are talking about code, and mark a version number or price found on fewer than two pages as unconfirmed
 - **Nothing to install:** **Set up** in the model browser downloads Ollama from its publisher (about 1.7 GB on Windows and Linux, 200 MB on macOS), checks its SHA-256 and runs it inside OmniChat. An Ollama you already installed is used instead. AMD graphics cards need the full Ollama install; Linux needs `zstd` to unpack it, and OmniChat shows the install command if it is missing
@@ -140,6 +140,16 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 - Choose the model, effort and what it may do (ask first, plan only, accept edits, auto, full access). More options: continue as a copy, extra folders, tools it may not use, extra instructions
 - When it asks to use a tool, the same approval window as for other tools appears
 - It runs on your own Claude account and counts against it. The first time, press **Sign in** and finish in your browser. The Claude desktop app's own sign-in is not shared with it
+
+### Codex and Antigravity
+- Click **Code** and pick **Claude Code**, **Codex** or **Antigravity**. Each keeps its own chats, models, permissions and commands, in the same view and side pane
+- **Sign in** is one button: your browser opens, with no terminal window
+- Edits show as `+2 −1` with the changed lines, commands open to their output, and a line says whether it is thinking, editing or running something
+- Type `/` for the commands, including skills from installed plugins. One that needs the tool's own screen (and any added by a newer version) opens in a terminal
+- `/diff` and `/skills` open beside the chat; the top of the view shows how much of your plan is used
+- **More options** has **Use less of my plan**, which asks for short answers and low effort
+- Antigravity cannot stop to ask while it runs inside another app, so a step that needs a yes is refused unless you choose **Accept edits** or **Full access**. Only the chats started here are listed for it
+- Install them first: [Codex CLI](https://developers.openai.com/codex/cli), [Antigravity CLI](https://antigravity.google/docs/install)
 
 ### Appearance
 - Ten accent colors, any exact color by picker or code, and six dark backgrounds
@@ -260,7 +270,7 @@ OmniChat/
   cleanup.js         moves older copies to the Trash, if turned on
   security.js        links, child process settings, permission scopes, IPC shapes
   paths.js           where a path really leads
-  claude-code/       finds and runs Claude Code, one file per system
+  claude-code/       finds and runs Claude Code, Codex and Antigravity
   processes.js       runs commands and stops them
   vault.js           API key encryption
   runner.js          runs Python, C, C++ and Java

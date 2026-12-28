@@ -94,7 +94,12 @@ const sessions = path.join(appData, 'Claude', 'claude-code-sessions', 'a', 'o');
 put(path.join(sessions, 'local_1.json'), row({ cliSessionId: ids[0], cwd: work, title: 'From the desktop app', model: 'claude-sonnet-5-6', effort: 'high', lastActivityAt: Date.now() + 1000 }));
 put(path.join(sessions, 'local_2.json'), row({ cliSessionId: ids[2], cwd: work, title: 'Archived', isArchived: true }));
 
+// Codex and Antigravity have stand-ins beside Claude Code's.
+for (const name of ['codex', 'agy']) put(path.join(bin, `${name}.js`), fs.readFileSync(path.join(__dirname, 'standins', `${name}.js`), 'utf8'));
+for (const name of ['codex-home', 'agy-home']) put(path.join(T, name, 'signed-out'), '');
+
 Object.assign(process.env, {
+  CODEX_HOME: path.join(T, 'codex-home'), AGY_HOME: path.join(T, 'agy-home'), CODEX_PROJECT: work,
   HOME: home, USERPROFILE: home, APPDATA: path.join(T, 'roaming'), LOCALAPPDATA: path.join(T, 'local'),
   CLAUDE_CONFIG_DIR: path.join(T, 'config'), XDG_CONFIG_HOME: path.join(home, '.config'),
   PATH: `${bin}${path.delimiter}${process.env.PATH}`
@@ -447,6 +452,35 @@ async function ui(win) {
   check('both installed asks nothing and lists every chat', await js(`return !$('.cc-choose') && $$('.cc-chat').length === 2 && $('#ccUses').textContent === 'v9.9.9' || $('#ccThread').innerText`));
   await js(`$('[data-appmode="chat"]').click(); await wait(400);`);
   check('choosing Chat leaves it', await js(`return !document.body.classList.contains('claude') && $('#claudeSwitch').hidden`));
+  await others(js, shot);
+}
+
+// The Code button offers the three tools; Codex and Antigravity sign in and answer.
+async function others(js, shot) {
+  const until = (test) => `for (let i = 0; i < 100 && !(${test}); i += 1) await wait(100);`;
+  await js(`$('[data-appmode="code"]').click(); await wait(400);`);
+  await shot('code-picker');
+  check('Code offers the three tools by name', await js(`return !$('#toolPop').hidden && $$('[data-tool-pick]').map((b) => b.innerText.trim()).join() === 'Claude Code,Codex,Antigravity' || $('#toolPop').innerText`));
+  check('a click elsewhere leaves the usual Code view', await js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return $('#toolPop').hidden && !document.body.classList.contains('claude')`));
+  for (const [id, name, signedOut, made] of [['codex', 'Codex', 'codex-home', 'made-by-codex.txt'], ['antigravity', 'Antigravity', 'agy-home', 'made-by-agy.txt']]) {
+    await js(`$('[data-appmode="code"]').click(); await wait(200); $('[data-tool-pick="${id}"]').click(); ${until("document.body.classList.contains('claude') && $('#ccThread [data-cc-login]')")}`);
+    await shot(`${id}-signin`);
+    check(`${name} is named as itself and offers to sign in`, await js(`return $('.cc-head strong').textContent === '${name}' && $('#claudeBtn').textContent.includes('${name}') && !!$('#ccThread [data-cc-login]') && !$('#cc').innerText.includes('Claude') || $('#cc').innerText`));
+    await js(`$('#ccThread [data-cc-login]').click(); ${until("!$('#ccThread [data-cc-login]')")}`);
+    check(`${name} signs in from that button`, !fs.existsSync(path.join(T, signedOut, 'signed-out')));
+    await js(`$('#ccNew').click(); await wait(600); $('#ccInput').value='go'; $('#ccSend').click(); ${until("$('#ccSend').title === 'Send' && $('#ccThread .cc-files')")}`);
+    await shot(`${id}-chat`);
+    check(`${name} answers and shows what it edited`, await js(`return /\\+2/.test($('#ccThread .cc-files')?.textContent) && $('#ccThread .cc-files').textContent.includes('${made}') || $('#ccThread').innerText`));
+    if (id === 'codex') check('a background command is shown, with the time each command took', await js(`${until("!$('#ccBg').hidden")} return $('#ccBg').innerText.includes('npm run dev') && /4s/.test($('#ccThread').textContent) || [$('#ccBg').innerText, $('#ccThread').innerText]`));
+    await js(`$('#ccInput').value='/skills'; $('#ccSend').click(); ${until("$('#ccPaneBody .cc-doc')")}`);
+    check(`${name}'s commands open beside the chat`, await js(`return $('#ccPane').classList.contains('open') && $('#ccPaneBody .cc-doc').textContent.includes('/usage') || $('#ccPane').innerText`));
+    await js(`$('#ccPaneClose').click(); await wait(300); $('#claudeBtn').click(); await wait(800);`);
+  }
+  // Taken away, it says so and how to install it, as Claude Code does.
+  fs.rmSync(path.join(bin, 'codex.js'));
+  await js(`$('#claudeBtn').click(); await wait(800); $('#toolCaret').click(); await wait(200); $('[data-tool-pick="codex"]').click(); await wait(1500); $('#ccRefresh').click(); ${until("$('#ccThread .cc-setup')")}`);
+  await shot('codex-missing');
+  check('a tool that is not installed says so, with the official command', await js(`return $('#ccThread').innerText.includes("isn't on this computer") && /chatgpt\\.com\\/codex\\/install/.test($('#ccThread .cc-setup')?.textContent) || $('#ccThread').innerText`));
 }
 
 app.on('window-all-closed', () => {});

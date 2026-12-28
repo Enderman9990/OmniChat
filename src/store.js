@@ -51,6 +51,8 @@ export const DEFAULT_SETTINGS = {
   openrouterModels: 'openrouter/auto',
   groqKey: '',
   groqModels: 'openai/gpt-oss-120b',
+  nvidiaKey: '',
+  nvidiaModels: 'nvidia/nemotron-3.5-lightning-30b-a3b, moonshotai/kimi-k3.1-pro',
   customBase: '',
   customKey: '',
   customModels: '',
@@ -65,6 +67,16 @@ export const DEFAULT_PREFS = {
   sidebarWidth: 0, // 0: sized to the window
   claudeCommands: [], // the last list, so the menu opens at once
   claudeOn: false,
+  codeTool: 'claude', // claude, codex or antigravity
+  codexModel: '',
+  codexEffort: '',
+  codexMode: 'manual',
+  codexCommands: [],
+  antigravityModel: '',
+  antigravityEffort: '',
+  antigravityMode: 'manual',
+  antigravityCommands: [],
+  leanUsage: false,
   model: 'puter|claude-sonnet-5-6',
   persona: 'default',
   customPrompt: '',
@@ -123,7 +135,7 @@ export const loadProjects = () => {
 export const saveProjects = (projects) => write(KEYS.projects, projects);
 // API keys are kept by the main process (see keys.js). The page holds only a
 // stand-in for each, both here and in memory.
-const SECRETS = ['anthropicKey', 'openaiKey', 'geminiKey', 'openrouterKey', 'groqKey', 'customKey'];
+const SECRETS = ['anthropicKey', 'openaiKey', 'geminiKey', 'openrouterKey', 'groqKey', 'nvidiaKey', 'customKey'];
 // Older encrypted keys that cannot be opened yet are kept as stored.
 const locked = {};
 export const lockedKeys = () => Object.keys(locked);

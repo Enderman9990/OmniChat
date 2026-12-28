@@ -9,7 +9,7 @@ BrowserWindow.prototype.show = function () {};
 async function inPage() {
   const { streamChat, listProviderModels, stripThoughts } = await import('/src/providers.js');
   window.OMNI_TIMEOUTS = { first: 400, local: 400, idle: 400, whole: 600, retry: 50 };
-  const settings = { geminiKey: 'k', openrouterKey: 'k', groqKey: 'k', customKey: '', customBase: 'http://localhost:1/v1' };
+  const settings = { geminiKey: 'k', openrouterKey: 'k', groqKey: 'k', nvidiaKey: 'k', customKey: '', customBase: 'http://localhost:1/v1' };
   let mode = 'ok';
   let calls = 0;
 
@@ -53,7 +53,7 @@ async function inPage() {
   };
 
   const results = [];
-  for (const provider of ['puter', 'gemini', 'openrouter', 'groq', 'custom']) {
+  for (const provider of ['puter', 'gemini', 'openrouter', 'groq', 'nvidia', 'custom']) {
     for (const [name, expected] of [['ok', /^streamed$/], ['silent', /^whole$/], ['dead', /^ERROR No reply from/], ['cut', /^half ERROR The reply stopped/], ['blocked', /returned no text \(SAFETY\)/], ['once', /^streamed$/], ['busy', /^ERROR HTTP 503: high demand .* busy/]]) {
       if (['blocked', 'once', 'busy'].includes(name) && provider === 'puter') continue;
       mode = name;

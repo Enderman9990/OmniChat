@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' data: https://unpkg.com https://fonts.gstatic.com; img-src 'self' data: blob:; media-src data:; connect-src 'self' http: https: data: blob:; frame-src 'self' http://localhost:47615; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' data: https://unpkg.com https://fonts.gstatic.com; img-src 'self' data: blob:; media-src data:; connect-src 'self' http: https: data: blob: omni-nim:; frame-src 'self' http://localhost:47615; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OmniChat</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -189,7 +189,7 @@
         <button type="button" class="icon-btn" id="settingsClose" title="Close"><i class="ph ph-x"></i></button>
       </div>
       <div class="modal-tabs"><div class="segmented" id="keyTabs" role="tablist"><span class="thumb"></span>
-        <button type="button" class="active" data-tab="gemini">Gemini</button><button type="button" data-tab="anthropic">Claude</button><button type="button" data-tab="openai">OpenAI</button><button type="button" data-tab="openrouter">OpenRouter</button><button type="button" data-tab="groq">Groq</button><button type="button" data-tab="custom">Custom</button><button type="button" data-tab="ollama">Ollama</button>
+        <button type="button" class="active" data-tab="gemini">Gemini</button><button type="button" data-tab="anthropic">Claude</button><button type="button" data-tab="openai">OpenAI</button><button type="button" data-tab="openrouter">OpenRouter</button><button type="button" data-tab="groq">Groq</button><button type="button" data-tab="nvidia">NIM</button><button type="button" data-tab="custom">Custom</button><button type="button" data-tab="ollama">Ollama</button>
       </div></div>
       <div class="modal-body">
         <fieldset data-tab="gemini">
@@ -228,6 +228,14 @@
           <label>Model IDs, comma separated<input type="text" name="groqModels" spellcheck="false"></label>
           <div class="key-check" data-provider="groq"><button type="button" class="btn"><i class="ph ph-arrows-clockwise"></i> Check key and load models</button><span role="status"></span></div>
           <div class="model-chips" data-chips="groq" hidden></div>
+        </fieldset>
+        <fieldset data-tab="nvidia" hidden>
+          <legend>NVIDIA NIM</legend>
+          <label>API key<input type="password" name="nvidiaKey"></label>
+          <label>Model IDs, comma separated<input type="text" name="nvidiaModels" spellcheck="false"></label>
+          <p class="tool-note">Get a key at build.nvidia.com. It starts with nvapi-.</p>
+          <div class="key-check" data-provider="nvidia"><button type="button" class="btn"><i class="ph ph-arrows-clockwise"></i> Check key and load models</button><span role="status"></span></div>
+          <div class="model-chips" data-chips="nvidia" hidden></div>
         </fieldset>
         <fieldset data-tab="ollama" hidden>
           <legend>Ollama, local models on this computer</legend>

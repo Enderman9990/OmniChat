@@ -12,7 +12,8 @@ const HOSTS = {
   openaiKey: 'https://api.openai.com',
   geminiKey: 'https://generativelanguage.googleapis.com',
   openrouterKey: 'https://openrouter.ai',
-  groqKey: 'https://api.groq.com'
+  groqKey: 'https://api.groq.com',
+  nvidiaKey: 'https://integrate.api.nvidia.com'
 };
 const NAMES = [...Object.keys(HOSTS), 'customKey'];
 

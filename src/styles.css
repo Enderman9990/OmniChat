@@ -198,7 +198,7 @@ kbd {
 .spotify-top s:nth-child(3) { animation-delay: calc(-0.7s * var(--t)) !important; }
 @keyframes spotify-bar { from { scale: 1 0.25; } to { scale: 1 1; } }
 .spotify-line { position: relative; height: 3px; margin-top: 10px; border-radius: 3px; background: var(--hover); }
-.spotify-line s { display: block; height: 100%; border-radius: 3px; background: var(--accent); scale: 0 1; transform-origin: left; transition: scale calc(1.5s * var(--t)) linear; }
+.spotify-line s { display: block; height: 100%; border-radius: 3px; background: var(--accent); scale: 0 1; transform-origin: left; transition: scale calc(0.25s * var(--t)) linear; }
 .spotify-line.jump s { transition: scale calc(0.12s * var(--t)) var(--ease); }
 /* The bar to drag: invisible and taller than the line, with a dot on hover. */
 .spotify-line input { position: absolute; inset: -7px 0; width: 100%; height: 17px; margin: 0; appearance: none; background: none; cursor: pointer; outline-offset: 0; border-radius: 6px; }
@@ -678,6 +678,14 @@ mark { background: rgba(var(--accent-rgb), 0.35); color: inherit; border-radius:
 :where(.model-menu.open) .menu-item:nth-child(n+3), :where(.drawer.open .drawer-body, .toolbox .modal-body) > :nth-child(n+2) { animation-delay: calc(40ms * var(--t)); }
 :where(.model-menu.open) .menu-item:nth-child(n+7), :where(.drawer.open .drawer-body, .toolbox .modal-body) > :nth-child(n+4) { animation-delay: calc(80ms * var(--t)); }
 @keyframes pop-in { from { opacity: 0; scale: 0.92; } }
+/* The coding tools, under the Code button. */
+.tool-pop { position: fixed; z-index: 60; min-width: 190px; padding: 5px; background: var(--raised); border: 1px solid rgba(var(--accent-rgb), 0.35); border-radius: 12px; box-shadow: var(--edge), 0 14px 34px rgba(0, 0, 0, 0.5), 0 0 22px rgba(var(--accent-rgb), 0.12); transform-origin: top left; animation: pop-in calc(0.28s * var(--t)) var(--spring) backwards; }
+.tool-pop[hidden] { display: none; }
+#toolCaret { min-width: 22px; padding: 0 5px; font-size: 11px; }
+.cc-setup { text-align: center; user-select: text; white-space: pre-wrap; }
+.tool-pop .menu-item { animation: rise-in calc(0.3s * var(--t)) var(--spring) backwards; }
+.tool-pop .menu-item:nth-child(2) { animation-delay: calc(45ms * var(--t)); }
+.tool-pop .menu-item:nth-child(3) { animation-delay: calc(90ms * var(--t)); }
 :where(.overlay.open) :is(.modal-head, .modal-tabs, .palette-search, .palette-list), #settingsForm fieldset:not([hidden]), .canvas-code, .canvas-stage { animation: rise-in calc(0.35s * var(--t)) var(--spring) backwards; }
 .attachments > figure, .toast.show, .msg-actions .cost { animation: pop-in calc(0.3s * var(--t)) var(--spring) backwards; }
 .icon-btn > i, .win-btn > i, .act > i, .tool-btn > i, .foot-btn > i, .new-chat > i, .suggestions button > i { transition: scale calc(0.25s * var(--t)) var(--spring), rotate calc(0.35s * var(--t)) var(--spring); }
@@ -1004,6 +1012,20 @@ summary.cc-tool-head:hover { background: var(--hover); }
 .cc-open:hover { background: var(--hover); color: var(--text); scale: 1.08; }
 .cc-commands { left: 24px; right: 24px; }
 .cc-doing { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; font-size: 12.5px; color: var(--muted); }
+/* The coding view's own entrances: the start, sign-in and not-found pages piece by piece, then what appears around them. */
+.cc .empty > * { animation: rise-in calc(0.45s * var(--t)) var(--spring) backwards; }
+.cc .empty > :nth-child(2) { animation-delay: calc(60ms * var(--t)); }
+.cc .empty > :nth-child(3) { animation-delay: calc(120ms * var(--t)); }
+.cc .empty > :nth-child(n+4) { animation-delay: calc(180ms * var(--t)); }
+.cc-time { font-style: normal; font-size: 11px; color: var(--faint); flex: none; }
+.cc-bg { display: flex; flex-direction: column; gap: 4px; padding: 0 4px 8px; max-height: 18vh; overflow: auto; }
+.cc-bg[hidden] { display: none; }
+.cc-bg-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; animation: rise-in calc(0.3s * var(--t)) var(--spring) backwards; }
+.cc-bg-row > i { color: var(--accent); }
+.cc-bg-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.cc-bg-row em { font-style: normal; color: var(--faint); }
+.cc-doing:not([hidden]), .cc-aside:not([hidden]), .cc-head strong, .cc-head > i { animation: rise-in calc(0.35s * var(--t)) var(--spring) backwards; }
+.cc-plan:not([hidden]), #ccUses:not(:empty) { animation: pop-in calc(0.35s * var(--t)) var(--spring) backwards; }
 .cc-doing[hidden] { display: none; opacity: 0; translate: 0 6px; }
 .cc-doing i { font-size: 15px; color: var(--accent); animation: cc-beat calc(1.4s * var(--t)) var(--ease) infinite; }
 .cc-doing span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -51,6 +51,7 @@ export function initSpotify(prefs) {
   let position = 0;
   let dragging = false;
   let held = null; // a jump Spotify accepted but may not report yet
+  let from = null; // where the song was at the last look, and when
 
   function place(seconds, duration) {
     // A jump moves quickly; playing on glides from one look to the next.
@@ -106,6 +107,7 @@ export function initSpotify(prefs) {
     if (song !== now) {
       song = now;
       held = null;
+      from = null;
       title.textContent = name;
       artist.textContent = by;
       title.parentElement.title = state.title ? `${name} · ${by}` : '';
@@ -130,9 +132,21 @@ export function initSpotify(prefs) {
       const due = held.seconds + (state.playing ? (Date.now() - held.since) / 1000 : 0);
       if (Math.abs(seconds - due) < 3 || Date.now() - held.since > 5000) held = null;
       else seconds = Math.min(due, duration);
+    } else if (from?.playing && state.playing) {
+      // A look is never quite on time. A small difference is eased in, so the
+      // clock neither leaps ahead nor steps back.
+      const due = now_(from);
+      if (Math.abs(seconds - due) < 1.5) seconds = Math.min(duration, Math.max(position, due + (seconds - due) * 0.2));
     }
+    from = { seconds, since: Date.now(), playing: !!state.playing, duration };
     place(seconds, duration);
   }
+
+  // Between looks the clock runs on by itself, so no second is passed over.
+  const now_ = (last) => Math.min(last.duration, last.seconds + (Date.now() - last.since) / 1000);
+  setInterval(() => {
+    if (from?.playing && playing && !dragging && prefs.spotify && !document.hidden) place(now_(from), from.duration);
+  }, 200);
 
   // Looks often while the player is showing, seldom while Spotify is closed.
   async function look(action, seconds) {
@@ -158,6 +172,7 @@ export function initSpotify(prefs) {
   function jump() {
     clearTimeout(settle);
     dragging = false;
+    if (from) from = { ...from, seconds: position, since: Date.now() };
     look('seek', position);
   }
 

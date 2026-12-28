@@ -129,9 +129,9 @@ const CHANNELS = {
   'files:use': 's?', 'files:list': '', 'files:read': 's', 'files:write': 's s x?', 'files:editors': '', 'files:open': 's a?',
   'code:run': 'o', 'code:external': 'o', 'code:download': 's', 'code:stop': '', 'code:input': 's', 'code:end': '',
   'update:check': '', 'update:install': '',
-  'claude:status': 'b?', 'claude:chats': '', 'claude:read': 's', 'claude:folder': '', 'claude:workspace': '', 'claude:warm': 'o', 'claude:aside': 'o s a?',
-  'claude:usage': '', 'claude:terminal': 'o s', 'claude:file': 's s', 'claude:reveal': 's s', 'claude:open': 's s', 'claude:made': 's n', 'claude:save': 'o',
-  'claude:send': 'o', 'claude:stop': 's?', 'claude:login': ''
+  'claude:status': 'b? s?', 'claude:chats': 's?', 'claude:read': 's s?', 'claude:folder': 's?', 'claude:workspace': 's?', 'claude:models': 's?', 'claude:background': 's s?', 'claude:background-stop': 's s s?', 'claude:diff': 's', 'claude:warm': 'o', 'claude:aside': 'o s a?',
+  'claude:usage': 's?', 'claude:terminal': 'o s', 'claude:file': 's s', 'claude:reveal': 's s', 'claude:open': 's s', 'claude:made': 's n', 'claude:save': 'o',
+  'claude:send': 'o', 'claude:stop': 's?', 'claude:login': 's?'
 };
 const TYPES = {
   s: (v) => typeof v === 'string' && v.length <= 32 * 1024 * 1024,

@@ -1,9 +1,9 @@
-// The Claude Code view of the Code section: the chats it has saved on this
-// computer, and a text bar with its own options. The tool itself runs in the
+// The Claude Code, Codex and Antigravity view of the Code section: the chosen
+// tool's chats, and a text bar with its options. The tools themselves run in the
 // main process (claude-code/).
 import { $, escapeHtml, toast } from './dom.js';
 import { renderMarkdown } from './markdown.js';
-import { initPane, openFileTab, openDraft, openLive, updateLive, openSide, resetPane, togglePane } from './claude-pane.js';
+import { initPane, openFileTab, openDraft, openLive, updateLive, openSide, openText, resetPane, togglePane } from './claude-pane.js';
 import { openCanvas, setCanvasOpen, runInWindow } from './canvas.js';
 import { IMAGE_TYPES, MAX_TEXT_CHARS } from './files.js';
 
@@ -17,6 +17,30 @@ const IDEAS = [
   ['ph-git-diff', 'Review my changes', 'Review my uncommitted changes and point out problems.']
 ];
 
+const EFFORT_NAMES = [['', 'Default effort'], ['minimal', 'Minimal'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high']];
+// What differs between the three. Models of the last two are asked of the tool.
+const TOOLS = {
+  claude: { name: 'Claude Code', short: 'Claude', icon: 'ph-terminal-window', memory: 'CLAUDE.md', install: INSTALL, command: 'claude auth login', models: MODELS, efforts: EFFORTS, modes: MODES,
+    about: "The Claude app's own sign-in is not shared with Claude Code.", missing: 'Install it, or the Claude desktop app, then look again.' },
+  codex: { name: 'Codex', short: 'Codex', icon: 'ph-code-block', memory: 'AGENTS.md', install: 'https://developers.openai.com/codex/cli', command: 'codex login',
+    models: [['', 'Default model']], efforts: EFFORT_NAMES, modes: MODES, about: 'Sign in with your ChatGPT account.', missing: 'Install the Codex command line, then look again.',
+    setup: { win32: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"', other: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' } },
+  antigravity: { name: 'Antigravity', short: 'Antigravity', icon: 'ph-planet', memory: 'AGENTS.md', install: 'https://antigravity.google/docs/install', command: 'agy login',
+    models: [['', 'Default model']], efforts: EFFORTS, modes: [['manual', 'Safe tools only'], ...MODES.slice(1)], about: 'Sign in with your Google account.', missing: 'Install the Antigravity command line (agy), then look again.',
+    setup: { win32: 'irm https://antigravity.google/cli/install.ps1 | iex', other: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' } }
+};
+// How to install a tool that was not found. Nothing is run or bundled by the app.
+function installSteps({ setup, install }) {
+  const link = `<p><a href="${install}" target="_blank" rel="noopener noreferrer">Official install guide</a></p>`;
+  if (!setup) return link;
+  const windows = document.body.dataset.platform === 'win32';
+  return `<p>Run this in ${windows ? 'PowerShell' : 'a terminal'}, then press Look again.</p><pre class="cc-out cc-setup">${escapeHtml(windows ? setup.win32 : setup.other)}</pre>
+    <p><button type="button" class="btn" data-cc-setup><i class="ph ph-copy"></i> Copy</button> <button type="button" class="btn primary" data-cc-again><i class="ph ph-arrows-clockwise"></i> Look again</button></p>${link}`;
+}
+
+// Asked of the tool, so it spends less of the plan.
+const LEAN = 'Keep usage low: read only what you need, do not re-read files you have seen, and answer briefly.';
+
 // The heading a chat is listed under, like the app's own list.
 function age(updated) {
   const day = new Date().setHours(0, 0, 0, 0);
@@ -26,6 +50,9 @@ function age(updated) {
 }
 
 let app = null; // { prefs, persistPrefs }
+let tool = 'claude'; // which of TOOLS is on show
+const T = () => TOOLS[tool];
+const pref = (name) => app.prefs[`${tool}${name}`];
 let on = false;
 let busy = false; // of the chat on show
 let key = 'new-0'; // names the chat on show; it stays when the chat gets its id
@@ -70,10 +97,12 @@ const leaf = (dir) => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
 const api = () => window.omni?.claude;
 
 function build() {
+  document.body.insertAdjacentHTML('beforeend', `<div class="tool-pop" id="toolPop" role="menu" aria-label="Coding tools" hidden>${Object.entries(TOOLS)
+    .map(([id, item]) => `<button type="button" role="menuitem" class="menu-item" data-tool-pick="${id}"><i class="ph ${item.icon}"></i><span>${item.name}</span></button>`).join('')}</div>`);
   // The title's icon gets a third shape, beside Chat and Code.
   $('.brand-logo').insertAdjacentHTML('beforeend', '<i class="ph-fill ph-terminal-window brand-claude"></i>');
   $('#appMode').insertAdjacentHTML('afterend',
-    '<div class="app-mode no-drag" id="claudeSwitch" hidden><button type="button" id="claudeBtn" title="Claude Code: your chats and its options" aria-pressed="false"><i class="ph ph-terminal-window"></i><span>Claude Code</span></button></div>');
+    '<div class="app-mode no-drag" id="claudeSwitch" hidden><button type="button" id="claudeBtn" title="Coding tool: its chats and options" aria-pressed="false"><i class="ph ph-terminal-window"></i><span>Claude Code</span></button><button type="button" id="toolCaret" title="Choose Claude Code, Codex or Antigravity" aria-haspopup="menu"><i class="ph ph-caret-down"></i></button></div>');
   $('.sidebar-foot').insertAdjacentHTML('beforebegin', `<div class="cc-side" id="ccSide">
     <button class="new-chat spot" type="button" id="ccNew"><i class="ph-bold ph-plus"></i><span>New Claude chat</span></button>
     <label class="search"><i class="ph ph-magnifying-glass"></i><input id="ccSearch" type="text" placeholder="Search Claude chats" spellcheck="false"></label>
@@ -90,10 +119,12 @@ function build() {
         <label class="pick">Tools it may not use<input id="ccBlocked" spellcheck="false" placeholder="Bash, WebFetch"></label>
         <label class="pick cc-wide">Extra instructions<textarea id="ccExtra" rows="2" placeholder="Added to Claude Code's own instructions"></textarea></label>
         <label class="cc-check"><input type="checkbox" class="check" id="ccFork"> Continue as a copy of this chat</label>
+        <label class="cc-check"><input type="checkbox" class="check" id="ccLean"> Use less of my plan (short answers, low effort)</label>
         <button class="btn" type="button" id="ccAddDir"><i class="ph ph-folders"></i> Give another folder</button>
         <span class="cc-dirs" id="ccDirs"></span>
       </div></div>
       <div class="cc-aside" id="ccAside" hidden><div class="cc-aside-head"><i class="ph-fill ph-chat-circle-dots"></i><strong></strong><span class="cc-space"></span><button class="icon-btn" type="button" id="ccAsideClose" title="Close"><i class="ph ph-x"></i></button></div><div class="markdown" dir="auto"></div></div>
+      <div class="cc-bg" id="ccBg" aria-label="Running in the background" hidden></div>
       <div class="cc-doing" id="ccDoing" role="status" hidden><button type="button" title="Show what is being written beside the chat"><i></i><span></span></button><em></em></div>
       <div class="slash-menu cc-commands" id="ccCommands" role="listbox"></div>
       <div class="folder-chip queued-chip" id="ccQueued" hidden><i class="ph-fill ph-clock"></i><span></span><button type="button" id="ccQueuedSend" title="Send now"><i class="ph ph-arrow-circle-up"></i></button><button type="button" id="ccQueuedRemove" title="Remove queued message"><i class="ph ph-x"></i></button></div>
@@ -117,12 +148,94 @@ function build() {
   </section>`);
 }
 
-function fillOptions(model = app.prefs.claudeModel, effort = app.prefs.claudeEffort, mode = app.prefs.claudeMode) {
+function fillOptions(model = pref('Model'), effort = pref('Effort'), mode = pref('Mode')) {
+  const { models, efforts, modes } = T();
   // A chat's own model may be a full name that is not in the short list.
-  const known = !model || MODELS.some(([id]) => id === model);
-  $('#ccModel').innerHTML = options(known ? MODELS : [...MODELS, [model, pretty(model)]], model);
-  $('#ccEffort').innerHTML = options(EFFORTS, effort);
-  $('#ccMode').innerHTML = options(MODES, MODES.some(([id]) => id === mode) ? mode : 'manual');
+  const known = !model || models.some(([id]) => id === model);
+  $('#ccModel').innerHTML = options(known ? models : [...models, [model, pretty(model)]], model || '');
+  $('#ccEffort').innerHTML = options(efforts, effort || '');
+  $('#ccMode').innerHTML = options(modes, modes.some(([id]) => id === mode) ? mode : 'manual');
+}
+
+// One icon leaves to the left as the next rolls in from the right, as the
+// title's icon does from Chat to Code.
+function roll(el, classes) {
+  el.dataset.next = classes;
+  if (el.className === classes || el.dataset.rolling) return;
+  const t = document.hidden || !el.offsetParent ? 0 : speed();
+  if (!t) {
+    el.className = classes;
+    return;
+  }
+  el.dataset.rolling = '1';
+  const away = el.animate([{ translate: '0 0', rotate: '0deg', opacity: 1 }, { translate: '-24px 0', rotate: '-90deg', opacity: 0 }], { duration: 220 * t, easing: 'ease-in', fill: 'forwards' });
+  away.onfinish = () => {
+    el.className = el.dataset.next;
+    delete el.dataset.rolling;
+    away.cancel();
+    const spring = getComputedStyle(document.body).getPropertyValue('--spring').trim();
+    el.animate([{ translate: '22px 0', rotate: '90deg', opacity: 0 }, { translate: '0 0', rotate: '0deg', opacity: 1 }], { duration: 550 * t, easing: spring });
+  };
+}
+
+// The names and icons of the tool on show.
+function brand() {
+  const { name, short, icon } = T();
+  $('.cc-head strong').textContent = name;
+  roll($('.cc-head > i'), `ph-fill ${icon}`);
+  $('#claudeBtn span').textContent = name;
+  roll($('#claudeBtn i'), `${on ? 'ph-fill' : 'ph'} ${icon}`);
+  roll($('.brand-claude'), `ph-fill ${icon} brand-claude`);
+  $('#cc').setAttribute('aria-label', name);
+  $('#ccNew span').textContent = `New ${short} chat`;
+  $('#ccSearch').placeholder = `Search ${short} chats`;
+  $('#ccInput').placeholder = `Ask ${name}`;
+  $('#ccExtra').placeholder = `Added to ${name}'s own instructions`;
+  $('#ccList').setAttribute('aria-label', `${name} chats`);
+  // Only Claude Code takes these.
+  for (const id of ['#ccBlocked', '#ccFork']) $(id).closest('label').hidden = tool !== 'claude';
+  for (const item of document.querySelectorAll('[data-tool-pick]')) item.classList.toggle('active', item.dataset.toolPick === tool);
+}
+
+// Another tool: its own chats, commands, models and usage.
+async function setTool(name) {
+  if (!Object.hasOwn(TOOLS, name) || name === tool) return;
+  tool = name;
+  app.prefs.codeTool = name;
+  app.persistPrefs();
+  chats = [];
+  commands = [];
+  used = null;
+  usedAt = 0;
+  signedOut = false;
+  making = null;
+  signInTries += 1;
+  $('#ccPlan').hidden = true;
+  $('#ccCustom').value = '';
+  drawn.clear();
+  messages = [];
+  brand();
+  await openChat(null, false);
+}
+
+async function loadModels() {
+  if (tool === 'claude' || T().models.length > 1) return;
+  const asked = tool;
+  const found = await api().models(asked).catch(() => []);
+  if (!found?.length) return;
+  TOOLS[asked].models = [['', 'Default model'], ...found];
+  if (tool === asked) fillOptions($('#ccModel').value || pref('Model'), $('#ccEffort').value, $('#ccMode').value);
+}
+
+// The three tools, shown under the Code button.
+function showPicker(open) {
+  const pop = $('#toolPop');
+  if (open) {
+    const box = $('#appMode [data-appmode="code"]').getBoundingClientRect();
+    pop.style.left = `${Math.round(box.left)}px`;
+    pop.style.top = `${Math.round(box.bottom + 6)}px`;
+  }
+  pop.hidden = !open;
 }
 
 function showFolder() {
@@ -133,7 +246,7 @@ function showFolder() {
 // The saved chats, with any just started that is not saved yet.
 function listed() {
   const saved = new Set(chats.map((chat) => chat.id));
-  const started = [...runs.values()].filter((run) => !saved.has(run.id || run.key) && !saved.has(run.key)).map((run) => ({
+  const started = [...runs.values()].filter((run) => run.tool === tool && !saved.has(run.id || run.key) && !saved.has(run.key)).map((run) => ({
     id: run.id || run.key, cwd: run.folder, title: run.messages.findLast((m) => m.role === 'user')?.text.slice(0, 80) || 'New chat', source: 'Command line', updated: run.since, model: '', effort: ''
   }));
   return [...started, ...chats];
@@ -149,13 +262,31 @@ function renderList() {
     <i class="${runs.has(keys.get(chat.id) || chat.id) ? 'ph ph-circle-notch cc-spin' : `${chat.id === current ? 'ph-fill' : 'ph'} ${chat.source === 'Desktop app' ? 'ph-desktop' : 'ph-terminal'}`}"></i>
     <span class="chat-title">${escapeHtml(chat.title)}<small>${escapeHtml(leaf(chat.cwd))}</small></span></button>`;
   }).join('')
-    || `<p class="cc-none">${chats.length ? 'No chat matches.' : 'No Claude Code chats yet.'}</p>`);
+    || `<p class="cc-none">${chats.length ? 'No chat matches.' : `No ${T().name} chats yet.`}</p>`);
 }
 
 const ICONS = { Run: 'ph-terminal', Update: 'ph-pencil-simple', Write: 'ph-file-plus', Read: 'ph-file-text', Search: 'ph-magnifying-glass', Find: 'ph-magnifying-glass',
   'Search the web': 'ph-globe', Fetch: 'ph-globe', 'Update to-dos': 'ph-list-checks', Agent: 'ph-robot' };
 const TODO = { done: 'ph-fill ph-check-circle', now: 'ph ph-circle-notch', next: 'ph ph-circle' };
 const closed = new Set(); // tool calls the reader folded away
+const timed = new Map(); // command id -> when it started, and how long it took
+const clock = (ms) => (ms < 60000 ? `${Math.max(0, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${Math.round(ms / 1000) % 60}s`);
+
+// A command's own seconds: counting while it runs, kept once it is done.
+function timeOf(tool) {
+  if (tool.verb !== 'Run') return '';
+  const seen = timed.get(tool.id);
+  const running = !tool.done && !tool.failed && !tool.stopped;
+  const ms = tool.ms ?? seen?.took;
+  if (running && seen) return `<em class="cc-time" data-since="${seen.since}">${clock(Date.now() - seen.since)}</em>`;
+  return ms >= 1000 ? `<em class="cc-time">${clock(ms)}</em>` : '';
+}
+function time(tool) {
+  if (tool.verb !== 'Run') return;
+  const seen = timed.get(tool.id);
+  if (!seen) timed.set(tool.id, { since: Date.now() });
+  else if (tool.done && seen.took === undefined) seen.took = Date.now() - seen.since;
+}
 const opened = new Set();
 
 // One tool call, laid out as Claude Code does: what it does, to which file, and the change.
@@ -165,13 +296,14 @@ function toolCard(tool) {
     : `<div class="cc-line${sign === '+' ? ' add' : sign === '-' ? ' del' : ''}"><i>${sign}</i><span>${escapeHtml(text)}</span></div>`)).join('');
   const output = tool.live ? `<pre class="cc-out cc-live">${escapeHtml(tool.live)}</pre>` : tool.output ? `<pre class="cc-out">${escapeHtml(tool.output)}</pre>` : '';
   // Changes are shown at once; a command's output waits to be asked for.
-  const open = opened.has(tool.id) || (!closed.has(tool.id) && (tool.added || tool.removed || todos || tool.failed || tool.live));
+  // A command still writing stays in view.
+  const open = opened.has(tool.id) || (!closed.has(tool.id) && (tool.added || tool.removed || todos || tool.failed || tool.live || (!tool.done && !tool.stopped && tool.output)));
   const state = tool.failed ? 'ph-fill ph-x-circle' : tool.done ? 'ph-fill ph-check-circle' : tool.stopped ? 'ph ph-minus-circle' : 'ph ph-circle-notch cc-spin';
   const counts = `${tool.added ? `<em class="add">+${tool.added}</em>` : ''}${tool.removed ? `<em class="del">−${tool.removed}</em>` : ''}`;
   const beside = tool.live !== undefined ? `<button type="button" class="cc-open" data-live title="Watch beside the chat"><i class="ph ph-sidebar-simple"></i></button>`
     : FILE_VERBS.includes(tool.verb) && tool.target && !tool.failed
     ? `<button type="button" class="cc-open" data-file="${escapeHtml(tool.target)}" title="Open beside the chat"><i class="ph ph-sidebar-simple"></i></button><button type="button" class="cc-open" data-reveal="${escapeHtml(tool.target)}" title="Show in folder"><i class="ph ph-folder-open"></i></button>` : '';
-  const head = `<i class="ph ${ICONS[tool.verb] || 'ph-toolbox'}"></i><b>${escapeHtml(tool.verb)}</b><span title="${escapeHtml(tool.target)}">${escapeHtml(tool.target)}</span>${counts}${beside}<i class="${state} cc-state"></i>`;
+  const head = `<i class="ph ${ICONS[tool.verb] || 'ph-toolbox'}"></i><b>${escapeHtml(tool.verb)}</b><span title="${escapeHtml(tool.target)}">${escapeHtml(tool.target)}</span>${tool.again > 1 ? `<em class="cc-time">run ${tool.again}</em>` : ''}${timeOf(tool)}${counts}${beside}<i class="${state} cc-state"></i>`;
   if (!change && !output) return `<div class="cc-tool${tool.failed ? ' failed' : ''}"><div class="cc-tool-head">${head}</div></div>`;
   return `<details class="cc-tool${tool.failed ? ' failed' : ''}" data-tool="${escapeHtml(tool.id)}"${open ? ' open' : ''}><summary class="cc-tool-head">${head}<i class="ph ph-caret-down cc-caret"></i></summary>
     <div class="cc-tool-body">${change ? `<div class="cc-diff">${change}</div>` : ''}${output}</div></details>`;
@@ -236,6 +368,21 @@ function setDoing({ name, target, agent } = {}) {
 function tick() {
   const seconds = Math.round((Date.now() - since) / 1000);
   $('#ccDoing em').textContent = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  for (const el of document.querySelectorAll('#ccThread .cc-time[data-since]')) el.textContent = clock(Date.now() - Number(el.dataset.since));
+}
+
+// Commands left running behind the chat, each with a way to stop it.
+let behind = []; // { process, command, since }
+let looking = 0;
+async function loadBackground() {
+  clearTimeout(looking);
+  const [id, asked] = [current, tool];
+  const found = id ? await api().background(id, asked).catch(() => []) : [];
+  if (id !== current || asked !== tool) return;
+  behind = (found || []).map((item) => ({ ...item, since: behind.find((old) => old.process === item.process)?.since || Date.now() }));
+  draw('#ccBg', behind.map((item) => `<div class="cc-bg-row"><i class="ph ph-terminal"></i><span title="${escapeHtml(item.command)}">${escapeHtml(item.command)}</span><em>${clock(Date.now() - item.since)}</em><button type="button" data-end="${escapeHtml(item.process)}" title="Stop this command"><i class="ph ph-x"></i></button></div>`).join(''));
+  $('#ccBg').hidden = !behind.length;
+  if (behind.length && on) looking = setTimeout(loadBackground, 2000);
 }
 
 const thoughtCard = (part) => `<details class="cc-tool cc-thought" data-tool="${part.id}"${opened.has(part.id) || (busy && messages.at(-1)?.parts?.at(-1) === part && !closed.has(part.id)) ? ' open' : ''}><summary class="cc-tool-head"><i class="ph ph-brain"></i><b>Thinking</b><span></span><i class="ph ph-caret-down cc-caret"></i></summary><div class="cc-tool-body"><pre class="cc-out">${escapeHtml(part.thought)}</pre></div></details>`;
@@ -266,7 +413,7 @@ function steps(run) {
   const total = (key) => tools.reduce((sum, tool) => sum + (tool[key] || 0), 0);
   const id = `steps-${run[0].tool?.id || run[0].id}`;
   // A command being watched stays in view.
-  const open = opened.has(id) || (!closed.has(id) && tools.some((tool) => tool.live !== undefined && !tool.done));
+  const open = opened.has(id) || (!closed.has(id) && tools.some((tool) => !tool.done && !tool.stopped && (tool.live !== undefined || tool.output)));
   return `<details class="cc-steps" data-tool="${escapeHtml(id)}"${open ? ' open' : ''}><summary><span>${escapeHtml(line[0].toUpperCase() + line.slice(1))}</span>${total('added') ? `<em class="add">+${total('added')}</em>` : ''}${total('removed') ? `<em class="del">−${total('removed')}</em>` : ''}${running ? '<i class="ph ph-circle-notch cc-spin"></i>' : ''}<i class="ph ph-caret-right cc-caret"></i></summary><div class="cc-steps-body">${run.map(partCard).join('')}</div></details>`;
 }
 
@@ -281,7 +428,12 @@ function reply(message) {
   let html = '';
   let run = [];
   let todos = null;
+  const runsOf = new Map(); // command -> how often it has been run in this reply
   for (const part of message.parts) {
+    if (part.tool?.verb === 'Run') {
+      runsOf.set(part.tool.target, (runsOf.get(part.tool.target) || 0) + 1);
+      part.tool.again = runsOf.get(part.tool.target);
+    }
     if (part.tool?.verb === 'Update to-dos') todos = part.tool;
     else if (part.text === undefined) run.push(part);
     else if (part.text.trim()) {
@@ -298,8 +450,8 @@ function reply(message) {
 const LOGIN = '<button type="button" class="btn primary" data-cc-login><i class="ph ph-sign-in"></i> Sign in</button>';
 
 function signIn() {
-  return `<div class="empty"><h1>Sign in once</h1><p>Your browser opens, and the sign-in is remembered. The Claude app's own sign-in is not shared with Claude Code.</p><p>${LOGIN}</p>
-    <p><small>Browser showed a code? Run <code>claude auth login</code> in a terminal instead.</small></p></div>`;
+  return `<div class="empty"><h1>Sign in once</h1><p>Your browser opens, and the sign-in is remembered. ${T().about}</p><p>${LOGIN}</p>
+    <p><small>Browser showed a code? Run <code>${T().command}</code> in a terminal instead.</small></p></div>`;
 }
 
 // The sign-in happens in the browser; this notices when it is done.
@@ -307,11 +459,14 @@ async function watchSignIn() {
   const turn = ++signInTries;
   for (let i = 0; i < 100 && turn === signInTries; i += 1) {
     await pause(3000);
-    const status = await api().status();
-    if (status.signedIn) {
+    const status = await api().status(false, tool);
+    if (status.signedIn && turn === signInTries) {
+      const arrive = await fadeOut('#ccThread');
       signedOut = false;
       renderThread();
-      return toast('Signed in to Claude Code.');
+      arrive();
+      loadModels();
+      return toast(`Signed in to ${T().name}.`);
     }
   }
 }
@@ -326,7 +481,7 @@ const bubble = (message, i) => (message.role === 'user'
 
 function renderThread() {
   const html = signedOut && !messages.length ? signIn() : messages.length ? messages.map(bubble).join('')
-    : `<div class="empty"><h1>What should Claude Code do?</h1>${folder ? '' : '<p>A new workspace is made for this chat. <b>Change</b> picks another folder.</p>'}
+    : `<div class="empty"><h1>What should ${T().name} do?</h1>${folder ? '' : '<p>A new workspace is made for this chat. <b>Change</b> picks another folder.</p>'}
       <div class="suggestions">${IDEAS.map(([icon, label], i) => `<button type="button" data-idea="${i}"><i class="ph ${icon}"></i>${label}</button>`).join('')}</div></div>`;
   if (draw('#ccThread', html)) {
     addKeepButtons();
@@ -366,7 +521,21 @@ function setBusy(value) {
   ticking = setInterval(tick, 1000);
 }
 
-async function openChat(id) {
+// What is on show fades away before it is replaced. Gives back what brings the
+// new content in; with motion off, or out of sight, nothing waits.
+async function fadeOut(selector) {
+  const el = $(selector);
+  const t = document.hidden ? 0 : speed();
+  if (!t) return () => {};
+  const gone = el.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 6px' }], { duration: 130 * t, easing: 'ease-in', fill: 'forwards' });
+  await pause(130 * t);
+  return () => {
+    gone.cancel();
+    el.animate([{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], { duration: 340 * t, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  };
+}
+
+async function openChat(id, fading = true) {
   const chat = listed().find((item) => item.id === id);
   key = chat ? keys.get(id) || id : `new-${drafts += 1}`;
   const run = runs.get(key);
@@ -377,20 +546,26 @@ async function openChat(id) {
   attachedFiles = [];
   renderFiles();
   folder = chat ? chat.cwd : ''; // a new chat gets its own workspace
-  fillOptions(chat?.model || app.prefs.claudeModel, chat?.effort || app.prefs.claudeEffort, app.prefs.claudeMode);
+  fillOptions(chat?.model || pref('Model'), chat?.effort || pref('Effort'), pref('Mode'));
   $('#ccFork').checked = false;
   showFolder();
   renderList();
   const opening = key;
-  const found = run ? run.messages : chat ? await api().read(id) : [];
-  if (key !== opening) return; // another was opened meanwhile
+  const arrive = fading && on ? await fadeOut('#ccThread') : () => {};
+  const found = run ? run.messages : chat ? await api().read(id, tool) : [];
+  if (key !== opening) return arrive(); // another was opened meanwhile
   messages = found;
   setBusy(runs.has(key));
   renderThread();
+  arrive();
+  loadBackground();
 }
 
 async function loadChats() {
-  chats = await api().chats();
+  const asked = tool;
+  const found = await api().chats(asked);
+  if (asked !== tool) return; // another tool was chosen meanwhile
+  chats = found;
   renderList();
 }
 
@@ -398,7 +573,10 @@ async function loadChats() {
 async function loadUsage(olderThan = 60000) {
   if (Date.now() - usedAt < olderThan) return;
   usedAt = Date.now();
-  used = await api().usage().catch(() => null);
+  const asked = tool;
+  const found = await api().usage(asked).catch(() => null);
+  if (asked !== tool) return;
+  used = found;
   const badge = $('#ccPlan');
   badge.hidden = !used || (!used.plan && !used.limits.length);
   if (badge.hidden) return;
@@ -413,11 +591,11 @@ const resetsAt = (text) => {
 };
 
 async function showUsage() {
-  showAside('Plan and usage', '*Asking Claude Code…*');
+  showAside('Plan and usage', `*Asking ${T().name}…*`);
   const turn = ++asides;
   await loadUsage(5000);
   if (turn !== asides) return;
-  if (!used) return showAside('Plan and usage', 'Claude Code did not say. Are you signed in?');
+  if (!used) return showAside('Plan and usage', `${T().name} did not say. Are you signed in?`);
   showAside(used.plan || 'API key', used.limits.length ? '' : 'This sign-in has no plan limits to show.');
   if (used.limits.length) {
     $('#ccAside .markdown').innerHTML = used.limits.map((limit) => `<div class="cc-limit"><div><b>${escapeHtml(limit.name)}</b><span>${limit.percent}% used · ${escapeHtml(resetsAt(limit.resets))}</span></div>
@@ -426,24 +604,29 @@ async function showUsage() {
 }
 
 async function loadStatus(again) {
-  const status = await api().status(again);
+  const asked = tool;
+  const status = await api().status(again, asked);
+  if (asked !== tool) return;
   $('#cc').classList.toggle('missing', !status.found);
   signedOut = status.signedIn === false;
   if (!status.found) {
     draw('#ccUses', '<i class="ph ph-warning"></i>Not found');
-    draw('#ccThread', `<div class="empty"><h1>Claude Code isn't on this computer</h1><p>Install it, or the Claude desktop app, then look again.</p><p><a href="${INSTALL}" target="_blank" rel="noopener noreferrer">How to install it</a></p></div>`);
+    draw('#ccThread', `<div class="empty"><h1>${T().name} isn't on this computer</h1><p>${T().missing}</p>${installSteps(T())}</div>`);
     return;
   }
   draw('#ccUses', status.version ? `v${escapeHtml(status.version)}` : '');
   if (signedOut) $('#ccPlan').hidden = true;
-  else loadUsage();
+  else {
+    loadUsage();
+    loadModels();
+  }
   if (!busy) renderThread();
 }
 
 const refresh = (again) => Promise.all([loadChats(), loadStatus(again)]).catch((error) => toast(error.message));
 
 async function chooseFolder() {
-  const picked = await api().folder();
+  const picked = await api().folder(tool);
   if (!picked) return;
   // A chat belongs to its folder, so another folder starts a new one.
   if (current || busy) {
@@ -460,14 +643,15 @@ async function chooseFolder() {
 
 // What a message is sent with, and what the tool is started with ahead of it.
 const settings = () => ({
-  cwd: folder, id: current, chat: key, addDirs, model: $('#ccCustom').value.trim() || $('#ccModel').value, effort: $('#ccEffort').value, mode: $('#ccMode').value,
-  disallowed: $('#ccBlocked').value, instructions: $('#ccExtra').value
+  tool, cwd: folder, id: current, chat: key, addDirs, model: $('#ccCustom').value.trim() || $('#ccModel').value,
+  effort: $('#ccEffort').value || ($('#ccLean').checked ? 'low' : ''), mode: $('#ccMode').value,
+  disallowed: $('#ccBlocked').value, instructions: [$('#ccExtra').value, $('#ccLean').checked ? LEAN : ''].filter(Boolean).join('\n')
 });
 
 // The folder to work in: the one on show, or else a new workspace.
 async function ensureFolder() {
   if (folder) return folder;
-  making ||= api().workspace().finally(() => { making = null; });
+  making ||= api().workspace(tool).finally(() => { making = null; });
   const made = await making;
   if (!folder && made) {
     folder = made;
@@ -480,12 +664,13 @@ async function ensureFolder() {
 async function warm() {
   if (busy || signedOut || $('#ccFork').checked || !(await ensureFolder())) return;
   // Claude Code can take a while to start; last time's list is shown meanwhile.
-  if (!commands.length) commands = app.prefs.claudeCommands;
+  if (!commands.length) commands = pref('Commands') || [];
   showCommands();
+  const asked = tool;
   const listed = await api().warm(settings());
-  if (!listed?.length) return;
+  if (!listed?.length || asked !== tool) return;
   commands = listed;
-  app.prefs.claudeCommands = listed;
+  app.prefs[`${tool}Commands`] = listed;
   app.persistPrefs();
   showCommands();
 }
@@ -493,7 +678,8 @@ async function warm() {
 // Claude Code only has these on its terminal screen; here the app does them.
 const OWN = [['help', 'Every command'], ['resume', 'Search your chats'], ['model', 'Choose the model'], ['effort', 'Choose the effort'], ['permissions', 'Choose what it may do'],
   ['login', 'Sign in'], ['add-dir', 'Give it another folder'], ['clear', 'Start a new chat'], ['btw', 'Ask on the side, without adding to the chat', '<question>'], ['copy', 'Copy the last reply'],
-  ['export', 'Save this chat as a file'], ['status', 'What is in use'], ['usage', 'Plan and how much is used'], ['memory', 'Show CLAUDE.md beside the chat'], ['exit', 'Back to the usual view']];
+  ['export', 'Save this chat as a file'], ['status', 'What is in use'], ['usage', 'Plan and how much is used'], ['memory', 'Show its project notes beside the chat'], ['diff', 'Show what changed, beside the chat'],
+  ['skills', 'List skills and commands beside the chat'], ['new', 'Start a new chat'], ['exit', 'Back to the usual view']];
 const RUN = {
   help: () => showAside('Commands', everyCommand().map((c) => `- **/${c.name}** ${c.about}`).join('\n')),
   btw: () => openSide(),
@@ -504,9 +690,22 @@ const RUN = {
   },
   export: () => exportChat(),
   usage: () => showUsage(),
-  status: () => showAside('Status', [`Claude Code ${$('#ccUses').textContent}`, `Folder: ${folder || 'a new workspace'}`, `Model: ${$('#ccModel').selectedOptions[0].text}`,
+  status: () => showAside('Status', [`${T().name} ${$('#ccUses').textContent}`, `Folder: ${folder || 'a new workspace'}`, `Model: ${$('#ccModel').selectedOptions[0].text}`,
     `Effort: ${$('#ccEffort').selectedOptions[0].text}`, `Permissions: ${$('#ccMode').selectedOptions[0].text}`, `Chat: ${current || 'new'}`].map((line) => `- ${line}`).join('\n')),
-  memory: () => (folder ? openFile('CLAUDE.md') : toast('This chat has no folder yet.')),
+  memory: () => (folder ? openFile(T().memory) : toast('This chat has no folder yet.')),
+  diff: async () => {
+    if (!(await ensureFolder())) return toast('A workspace folder could not be made.');
+    const found = await api().diff(folder);
+    if (found.error) return toast(found.error);
+    setCanvasOpen(false);
+    return openText('Changes', found.text ? `\`\`\`diff\n${found.text}\n\`\`\`` : 'Nothing has changed since the last commit.');
+  },
+  skills: async () => {
+    if (!commands.length) await warm();
+    setCanvasOpen(false);
+    openText('Commands', everyCommand().map((c) => `- **/${c.name}** ${c.terminal ? '*(terminal)* ' : ''}${c.about}`).join('\n'));
+  },
+  new: () => openChat(null),
   exit: () => $('#claudeBtn').click(),
   resume: () => $('#ccSearch').focus(),
   model: () => openSelect('#ccModel'),
@@ -517,7 +716,9 @@ const RUN = {
   clear: () => openChat(null)
 };
 // The app's own take the place of ones that only say they need a terminal.
-const everyCommand = () => [...commands.filter((c) => !OWN.some(([name]) => name === c.name)), ...OWN.map(([name, about, hint = '']) => ({ name, about, hint }))];
+// Claude Code has its own /skills.
+const owned = () => OWN.filter(([name]) => tool !== 'claude' || name !== 'skills');
+const everyCommand = () => [...commands.filter((c) => !owned().some(([name]) => name === c.name)), ...owned().map(([name, about, hint = '']) => ({ name, about, hint }))];
 
 function openSelect(id) {
   $(id).focus();
@@ -553,10 +754,10 @@ function sideQuestion(question) {
 
 function exportChat() {
   if (!messages.length) return toast('There is nothing to save yet.');
-  const text = messages.map((message) => `## ${message.role === 'user' ? 'You' : 'Claude'}\n\n${textOf(message)}`).join('\n\n');
+  const text = messages.map((message) => `## ${message.role === 'user' ? 'You' : T().short}\n\n${textOf(message)}`).join('\n\n');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
-  link.download = 'claude-chat.md';
+  link.download = `${tool}-chat.md`;
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -591,8 +792,9 @@ async function attach(list) {
 }
 
 async function signInNow() {
-  const failed = await api().login();
+  const failed = await api().login(tool);
   if (failed) return toast(failed);
+  for (const button of document.querySelectorAll('#ccThread [data-cc-login]')) button.innerHTML = '<i class="ph ph-circle-notch cc-spin"></i> Waiting for your browser…';
   watchSignIn();
   return toast('Opening your browser to sign in…');
 }
@@ -651,7 +853,7 @@ function openMadePage(answer) {
 async function openInTerminal(typed) {
   if (!(await ensureFolder())) return toast('A workspace folder could not be made.');
   const failed = await api().terminal(settings(), typed);
-  return toast(failed || `Opened ${typed.split(' ')[0]} in Claude Code's terminal.`);
+  return toast(failed || `Opened ${typed.split(' ')[0]} in ${T().name}'s terminal.`);
 }
 
 // Claude Code says itself when a command is only for its terminal, whatever
@@ -674,8 +876,10 @@ function ownCommand(prompt) {
   // /model opus and /effort high move the dropdowns, so they stay chosen.
   const set = /^\/(model|effort)\s+(\S+)$/.exec(prompt);
   const own = /^\/([\w-]+)$/.exec(prompt)?.[1];
-  const name = /^\/([\w-]+)/.exec(prompt)?.[1];
-  const screen = commands.some((c) => c.terminal && c.name === name) && !Object.hasOwn(RUN, name);
+  const name = /^\/([\w:-]+)(?=\s|$)/.exec(prompt)?.[1];
+  // A command Codex or Antigravity added since is theirs to run, so it opens there.
+  const newer = tool !== 'claude' && name && commands.length && !commands.some((c) => c.name === name);
+  const screen = (newer || commands.some((c) => c.terminal && c.name === name)) && !Object.hasOwn(RUN, name);
   if (!set && !screen && !(own && Object.hasOwn(RUN, own))) return false;
   $('#ccInput').value = '';
   grow();
@@ -757,7 +961,7 @@ async function send() {
   $('#ccInput').value = '';
   grow();
   showCommands();
-  const run = { key, id: current, folder, messages, since: Date.now(), doing: null, writing: null };
+  const run = { key, id: current, tool, folder, messages, since: Date.now(), doing: null, writing: null };
   runs.set(key, run);
   setBusy(true);
   renderList();
@@ -775,12 +979,12 @@ async function send() {
   }
   for (const part of answer.parts) if (part.tool && !part.tool.done) part.tool.stopped = true;
   if (result?.stopped) answer.stopped = true;
-  else if (!result?.ok) answer.error = result?.error || 'Claude Code did not answer.';
+  else if (!result?.ok) answer.error = result?.error || `${TOOLS[run.tool].name} did not answer.`;
   answer.files = await api().made(run.folder, began);
   runs.delete(run.key);
   if (!result?.stopped) {
     const said = answer.error || answer.parts.map((part) => part.text || '').join(' ');
-    window.omni?.notify('Claude Code', said.replace(/[#*`>]/g, ''), `claude:${run.id || run.key}`);
+    window.omni?.notify(TOOLS[run.tool].name, said.replace(/[#*`>]/g, ''), `claude:${run.id || run.key}`);
   }
   // Another chat may be on show by now; its view is left as it is.
   if (key === run.key) {
@@ -789,9 +993,10 @@ async function send() {
     setBusy(false);
     renderThread();
     openMadePage(answer);
-    await sentToTerminal(prompt, answer);
+    if (tool === 'claude') await sentToTerminal(prompt, answer);
     if (result?.ok && !result.stopped) sendQueued();
-  } else toast('Claude Code finished in another chat.');
+  } else toast(`${TOOLS[run.tool].name} finished in another chat.`);
+  loadBackground();
   loadUsage(30000);
   await loadChats();
 }
@@ -821,7 +1026,7 @@ function heard(event) {
     run.id = event.id;
     keys.set(event.id, run.key);
     if (shown) current = event.id;
-    return loadChats();
+    return run.tool === tool ? loadChats() : undefined;
   }
   if (event.type === 'doing') {
     run.doing = event;
@@ -836,6 +1041,7 @@ function heard(event) {
     if (last?.text !== undefined) last.text += event.text;
     else answer.parts.push({ text: event.text });
   } else if (event.type === 'tool') {
+    time(event.tool);
     if (['Write', 'Update'].includes(event.tool.verb)) {
       run.writing = event.tool;
       if (shown) {
@@ -917,7 +1123,7 @@ async function show(value, at = true) {
   const turn = ++switching;
   $('#claudeBtn').setAttribute('aria-pressed', String(on));
   $('#claudeBtn').classList.toggle('active', on);
-  $('#claudeBtn i').className = `${on ? 'ph-fill' : 'ph'} ph-terminal-window`;
+  $('#claudeBtn i').className = `${on ? 'ph-fill' : 'ph'} ${T().icon}`;
   const t = at && !document.hidden ? speed() : 0;
   const ready = on ? refresh() : null;
   let leaving = [];
@@ -938,7 +1144,10 @@ export function syncClaude(mode) {
   if (!button) return;
   $('#claudeSwitch').hidden = mode !== 'code';
   // At once: the page behind lays itself out for Chat straight away.
-  if (mode !== 'code') show(false, false);
+  if (mode !== 'code') {
+    showPicker(false);
+    show(false, false);
+  }
 }
 
 // The pane's buttons, the side card's close, and the ways files are attached.
@@ -948,6 +1157,12 @@ function listenForPanels() {
     $('#ccMoreBtn').setAttribute('aria-expanded', String(open));
   });
   $('#ccSideBtn').addEventListener('click', togglePane);
+  $('#ccBg').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-end]');
+    if (!button) return;
+    if (!(await api().stopBackground(current, button.dataset.end, tool))) toast('It could not be stopped.');
+    loadBackground();
+  });
   $('#ccDoing button').addEventListener('click', () => (writing ? openLive(writing) : toast('Nothing has been written yet.')));
   $('#ccAsideClose').addEventListener('click', closeAside);
   $('#ccPlan').addEventListener('click', showUsage);
@@ -980,9 +1195,11 @@ function listenForPanels() {
 export function initClaudeCode(host) {
   if (!api()) return;
   app = host;
+  tool = Object.hasOwn(TOOLS, app.prefs.codeTool) ? app.prefs.codeTool : 'claude';
   build();
   initPane({ prefs: app.prefs, persistPrefs: app.persistPrefs, leave, ask: askOnTheSide, save: (request) => api().save(request), reveal: showInFolder, open: openOutside });
   fillOptions();
+  brand();
   showFolder();
   api().onEvent(heard);
   // Kept, so the app opens next time where it was left.
@@ -993,7 +1210,41 @@ export function initClaudeCode(host) {
   };
   $('#claudeBtn').addEventListener('click', () => remember(!on));
   // Choosing Chat or Code, even the one already lit, leaves this view.
-  $('#appMode').addEventListener('click', (event) => { if (on && event.target.closest('[data-appmode]')) remember(false); });
+  $('#appMode').addEventListener('click', (event) => {
+    const chosen = event.target.closest('[data-appmode]');
+    if (!chosen) return;
+    if (on) remember(false);
+    showPicker(chosen.dataset.appmode === 'code');
+  });
+  $('#toolCaret').addEventListener('click', () => showPicker($('#toolPop').hidden));
+  $('#toolPop').addEventListener('click', async (event) => {
+    const item = event.target.closest('[data-tool-pick]');
+    if (!item) return;
+    showPicker(false);
+    if (!on) {
+      await setTool(item.dataset.toolPick);
+      return remember(true);
+    }
+    if (item.dataset.toolPick === tool) return undefined;
+    const t = speed();
+    const leaving = t ? fade([{ opacity: 1 }, { opacity: 0, translate: '0 6px' }], 120 * t, { fill: 'forwards' }) : [];
+    if (t) await pause(120 * t);
+    await setTool(item.dataset.toolPick);
+    const ready = refresh();
+    if (t) await Promise.race([ready, pause(350)]);
+    leaving.forEach((animation) => animation.cancel());
+    if (t) fade([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], 320 * t, { fill: 'backwards' });
+    return undefined;
+  });
+  // A click elsewhere, or Escape, leaves the usual Code view.
+  window.addEventListener('pointerdown', (event) => {
+    if (!$('#toolPop').hidden && !event.target.closest('#toolPop, #appMode, #toolCaret')) showPicker(false);
+  }, true);
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || $('#toolPop').hidden) return;
+    event.stopPropagation();
+    showPicker(false);
+  }, true);
   // Folding a change away, or open, is kept while the reply is redrawn.
   $('#ccThread').addEventListener('toggle', (event) => {
     const id = event.target.dataset?.tool;
@@ -1004,6 +1255,11 @@ export function initClaudeCode(host) {
   // Fetched as the pointer arrives, so the view opens already filled.
   $('#claudeBtn').addEventListener('pointerenter', () => { if (!on && !busy) refresh(); });
   $('#ccNew').addEventListener('click', () => openChat(null));
+  // The arrows turn once for each look.
+  $('#ccRefresh').addEventListener('click', () => {
+    const t = speed();
+    if (t) $('#ccRefresh i').animate([{ rotate: '0deg' }, { rotate: '360deg' }], { duration: 600 * t, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  });
   $('#ccRefresh').addEventListener('click', () => refresh(true));
   $('#ccSearch').addEventListener('input', renderList);
   $('#ccList').addEventListener('click', (event) => {
@@ -1037,16 +1293,21 @@ export function initClaudeCode(host) {
     }
   });
   listenForPanels();
-  for (const [id, pref] of [['#ccModel', 'claudeModel'], ['#ccEffort', 'claudeEffort'], ['#ccMode', 'claudeMode']]) {
+  $('#ccLean').checked = !!app.prefs.leanUsage;
+  $('#ccLean').addEventListener('change', (event) => {
+    app.prefs.leanUsage = event.target.checked;
+    app.persistPrefs();
+  });
+  for (const [id, name] of [['#ccModel', 'Model'], ['#ccEffort', 'Effort'], ['#ccMode', 'Mode']]) {
     $(id).addEventListener('change', (event) => {
       // Full access is chosen afresh each time the app is opened.
       if (event.target.value === 'bypassPermissions') return;
-      app.prefs[pref] = event.target.value;
+      app.prefs[`${tool}${name}`] = event.target.value;
       app.persistPrefs();
     });
   }
   $('#ccAddDir').addEventListener('click', async () => {
-    const picked = await api().folder();
+    const picked = await api().folder(tool);
     if (picked && !addDirs.includes(picked)) addDirs.push(picked);
     $('#ccDirs').innerHTML = addDirs.map((dir, i) => `<span class="pill" title="${escapeHtml(dir)}">${escapeHtml(leaf(dir))}<button type="button" data-dir="${i}" title="Remove"><i class="ph ph-x"></i></button></span>`).join('');
   });
@@ -1082,6 +1343,8 @@ export function initClaudeCode(host) {
       return $('#ccInput').focus();
     }
     if (event.target.closest('[data-cc-login]')) return signInNow();
+    if (event.target.closest('[data-cc-again]')) return refresh(true);
+    if (event.target.closest('[data-cc-setup]')) return navigator.clipboard.writeText($('#ccThread .cc-setup').textContent).then(() => toast('Copied'));
     const act = event.target.closest('[data-cc]');
     if (act) {
       const at = Number(act.closest('.message').dataset.i);
