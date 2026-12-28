@@ -140,7 +140,7 @@ async function run(win) {
   // A build machine's audio can still be waking up, so silence is tried again.
   for (let i = 0; i < 2 && !heard[0]; i += 1) heard = await speak(0.8);
   check('voice to text', heard[0].includes('spoken words') || heard);
-  check('it is transcribed on this computer as 16 kHz mono, never by Puter', (recorded?.model === 'small' && recorded.audio.toString('latin1', 0, 4) === 'RIFF' && recorded.audio.readUInt32LE(24) === 16000 && recorded.audio.readUInt16LE(22) === 1 && !(await js(`return window.askedPuter===true`))) || recorded?.model);
+  check('it is transcribed on this computer as 16 kHz mono, never by Puter', (recorded?.model === 'small' && recorded.audio.toString('latin1', 0, 4) === 'RIFF' && recorded.audio.readUInt32LE(24) === 16000 && recorded.audio.readUInt16LE(22) === 1 && recorded.audio.length > 10000 && !(await js(`return window.askedPuter===true`))) || recorded?.model);
   const silent = await speak(0);
   check('silent microphone named', (silent[0] === '' && /No sound from/.test(silent[1])) || silent);
   await js(`$('#input').value='';$('#input').dispatchEvent(new Event('input'));$('#toolBtn').click();await wait(200);$('[data-tool="app"]').click();await wait(400);`);

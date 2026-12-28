@@ -3,21 +3,11 @@
 // behind it.
 let session = null;
 
-// Whisper reads 16 kHz mono WAV, so the recording is turned into that here.
-export async function toWav(blob) {
-  const reader = new AudioContext();
-  let sound;
-  try {
-    sound = await reader.decodeAudioData(await blob.arrayBuffer());
-  } finally {
-    reader.close();
-  }
-  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(sound.duration * 16000)), 16000);
-  const source = offline.createBufferSource();
-  source.buffer = sound;
-  source.connect(offline.destination);
-  source.start();
-  const samples = (await offline.startRendering()).getChannelData(0);
+// Whisper reads 16 kHz mono WAV. The samples are taken straight from the
+// microphone, so nothing has to be encoded and then decoded again.
+export function toWav(chunks) {
+  const samples = new Float32Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
+  chunks.reduce((at, chunk) => { samples.set(chunk, at); return at + chunk.length; }, 0);
   const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
   const word = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
   word(0, 'RIFF');
@@ -68,15 +58,16 @@ export function initVoice({ button, bars, onText, toast, device, model, engine =
     }
 
     const current = session = { media, chunks: [], peak: 0 };
-    current.recorder = new MediaRecorder(media);
-    current.recorder.ondataavailable = (event) => current.chunks.push(event.data);
-    current.recorder.start();
-
-    current.audio = new AudioContext();
+    current.audio = new AudioContext({ sampleRate: 16000 });
     await current.audio.resume();
     const analyser = current.audio.createAnalyser();
     analyser.fftSize = 2048;
-    current.audio.createMediaStreamSource(media).connect(analyser);
+    const source = current.audio.createMediaStreamSource(media);
+    source.connect(analyser);
+    // It only runs while connected to the output, which it leaves silent.
+    current.tap = current.audio.createScriptProcessor(4096, 1, 1);
+    current.tap.onaudioprocess = (event) => current.chunks.push(event.inputBuffer.getChannelData(0).slice());
+    source.connect(current.tap).connect(current.audio.destination);
     const wave = new Uint8Array(analyser.fftSize);
     const levels = new Uint8Array(analyser.frequencyBinCount);
     // A timer, not animation frames: those pause when the window is hidden.
@@ -103,9 +94,9 @@ export function initVoice({ button, bars, onText, toast, device, model, engine =
     bars.classList.remove('live');
     clearInterval(current.timer);
     const name = current.media.getAudioTracks()[0]?.label || 'the microphone';
-    const stopped = new Promise((resolve) => { current.recorder.onstop = resolve; });
-    current.recorder.stop();
-    await stopped;
+    // The last block is handed over once it is full.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    current.tap.onaudioprocess = null;
     current.media.getTracks().forEach((track) => track.stop());
     current.audio.close();
 
@@ -116,7 +107,7 @@ export function initVoice({ button, bars, onText, toast, device, model, engine =
     button.title = 'Transcribing…';
     button.innerHTML = '<i class="ph ph-circle-notch spin"></i>';
     try {
-      const said = await engine.transcribe(model(), await toWav(new Blob(current.chunks, { type: current.recorder.mimeType })));
+      const said = await engine.transcribe(model(), toWav(current.chunks));
       if (said?.error) throw new Error(said.error);
       const text = (said?.text || '').trim();
       if (text) onText(text);
