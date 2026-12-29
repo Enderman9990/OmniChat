@@ -10,9 +10,9 @@ You can also use Puter.js paid credits for more usage.
 
 ## Demo
 
-[![OmniChat feature showcase](docs/showcase.gif)](https://cdn.jsdelivr.net/gh/robloxguyscripts-jpg/OmniChat@b094165/docs/showcase.mp4)
+[![OmniChat feature showcase](docs/showcase.gif)](https://cdn.jsdelivr.net/gh/Enderman9990/OmniChat@b094165/docs/showcase.mp4)
 
-*28-second animated showcase. The GIF is silent: click for the [full-quality video with music](https://cdn.jsdelivr.net/gh/robloxguyscripts-jpg/OmniChat@b094165/docs/showcase.mp4).*
+*28-second animated showcase. The GIF is silent: click for the [full-quality video with music](https://cdn.jsdelivr.net/gh/Enderman9990/OmniChat@b094165/docs/showcase.mp4).*
 
 ![OmniChat with the model menu open](docs/screenshot.png)
 
@@ -20,10 +20,10 @@ You can also use Puter.js paid credits for more usage.
 
 | System | File |
 | --- | --- |
-| Windows 10/11 (portable) | [OmniChat.exe](https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest/download/OmniChat.exe) |
-| macOS, Apple silicon | [OmniChat-mac-arm64.dmg](https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest/download/OmniChat-mac-arm64.dmg) |
-| Linux x86_64, any distribution | [OmniChat-linux-x86_64.AppImage](https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest/download/OmniChat-linux-x86_64.AppImage) |
-| Linux, Debian and Ubuntu | [OmniChat-linux-amd64.deb](https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest/download/OmniChat-linux-amd64.deb) |
+| Windows 10/11 (portable) | [OmniChat.exe](https://github.com/Enderman9990/OmniChat/releases/latest/download/OmniChat.exe) |
+| macOS, Apple silicon | [OmniChat-mac-arm64.dmg](https://github.com/Enderman9990/OmniChat/releases/latest/download/OmniChat-mac-arm64.dmg) |
+| Linux x86_64, any distribution | [OmniChat-linux-x86_64.AppImage](https://github.com/Enderman9990/OmniChat/releases/latest/download/OmniChat-linux-x86_64.AppImage) |
+| Linux, Debian and Ubuntu | [OmniChat-linux-amd64.deb](https://github.com/Enderman9990/OmniChat/releases/latest/download/OmniChat-linux-amd64.deb) |
 
 None of these are signed by a paid developer certificate.
 
@@ -204,7 +204,7 @@ To run from source you need [Git](https://git-scm.com/) and [Node.js](https://no
 1. Clone the repository.
 
 ```powershell
-git clone https://github.com/robloxguyscripts-jpg/OmniChat.git
+git clone https://github.com/Enderman9990/OmniChat.git
 cd OmniChat
 ```
 
