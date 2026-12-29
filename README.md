@@ -2,7 +2,7 @@
 
 A desktop AI chat client for Windows, macOS and Linux, built with Electron. Start chatting with no API key through [Puter.js](https://developer.puter.com/), or add your own keys.
 
-**Website:** [robloxguyscripts-jpg.github.io/OmniChat](https://robloxguyscripts-jpg.github.io/OmniChat/)
+**Website:** [Enderman9990.github.io/OmniChat](https://robloxguyscripts-jpg.github.io/OmniChat/)
 
 **Use Puter.js free credit:** sign in with a Puter account and chat with Claude, Gemini, GPT and Gemma models on its free allowance, with no API key. Heavier models use the credit up faster; [how sign-in works](#signing-in-with-puter).
 
