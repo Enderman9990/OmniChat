@@ -135,12 +135,12 @@ async function run(win) {
   ipcMain.handle('voice:transcribe', (_event, model, audio) => { recorded = { model, audio: Buffer.from(audio) }; return { text: 'spoken words' }; });
   await js(`window.puter.ai.speech2txt=async()=>{window.askedPuter=true;return {text:'from puter'}};
     window.fakeMic=(volume)=>{navigator.mediaDevices.getUserMedia=async()=>{const c=new AudioContext();await c.resume();const o=c.createOscillator(),g=c.createGain(),out=c.createMediaStreamDestination();g.gain.value=volume;o.connect(g).connect(out);o.start();return out.stream;};};`);
-  const speak = (volume) => js(`window.fakeMic(${volume});$('#input').value='';$('#micBtn').click();await wait(700);$('#micBtn').click();await wait(1200);return [$('#input').value,$('.toast')?.textContent]`);
+  const speak = (volume) => js(`window.fakeMic(${volume});$('#input').value='';$('#micBtn').click();await wait(2000);$('#micBtn').click();await wait(1200);return [$('#input').value,$('.toast')?.textContent]`);
   let heard = await speak(0.8);
   // A build machine's audio can still be waking up, so silence is tried again.
   for (let i = 0; i < 2 && !heard[0]; i += 1) heard = await speak(0.8);
   check('voice to text', heard[0].includes('spoken words') || heard);
-  check('it is transcribed on this computer as 16 kHz mono, never by Puter', (recorded?.model === 'small' && recorded.audio.toString('latin1', 0, 4) === 'RIFF' && recorded.audio.readUInt32LE(24) === 16000 && recorded.audio.readUInt16LE(22) === 1 && recorded.audio.length > 10000 && !(await js(`return window.askedPuter===true`))) || recorded?.model);
+  check('it is transcribed on this computer as 16 kHz mono, never by Puter', (recorded?.model === 'small' && recorded.audio.toString('latin1', 0, 4) === 'RIFF' && recorded.audio.readUInt32LE(24) === 16000 && recorded.audio.readUInt16LE(22) === 1 && recorded.audio.length > 10000 && !(await js(`return window.askedPuter===true`))) || [recorded?.model, recorded?.audio.length]);
   const silent = await speak(0);
   check('silent microphone named', (silent[0] === '' && /No sound from/.test(silent[1])) || silent);
   await js(`$('#input').value='';$('#input').dispatchEvent(new Event('input'));$('#toolBtn').click();await wait(200);$('[data-tool="app"]').click();await wait(400);`);
