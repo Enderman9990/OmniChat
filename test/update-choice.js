@@ -17,9 +17,10 @@ app.whenReady().then(async () => {
     check('another app\'s APPIMAGE is left alone', choose({ env: { APPIMAGE: '/tmp/Other.AppImage', APPDIR: '/tmp/other' } }) === null);
 
     const release = (assets) => async () => ({ ok: true, json: async () => ({ tag_name: 'v2.1.0', assets }) });
-    const good = { name: 'OmniChat.exe', size: 5, digest: `sha256:${'a'.repeat(64)}`, browser_download_url: 'https://github.com/robloxguyscripts-jpg/OmniChat/releases/download/v2.1.0/OmniChat.exe' };
+    const good = { name: 'OmniChat.exe', size: 5, digest: `sha256:${'a'.repeat(64)}`, browser_download_url: 'https://github.com/Enderman9990/OmniChat/releases/download/v2.1.0/OmniChat.exe' };
     check('the same or an older version is not offered', await findUpdate('2.1.0', release([good])) === null && await findUpdate('2.2.0', release([good])) === null);
     check('a newer one is, with its checksum', (await findUpdate('2.0.9', release([good]), 'OmniChat.exe'))?.sha256 === 'a'.repeat(64));
+    check('a download under the account\'s new name is accepted', !!await findUpdate('2.0.9', release([{ ...good, browser_download_url: good.browser_download_url.replace('Enderman9990', 'someone-new') }]), 'OmniChat.exe'));
     for (const [what, bad] of [['a download from elsewhere', { browser_download_url: 'https://example.com/OmniChat.exe' }], ['one without a checksum', { digest: null }]]) {
       check(`${what} is refused`, await findUpdate('2.0.9', release([{ ...good, ...bad }]), 'OmniChat.exe').then(() => false, () => true));
     }

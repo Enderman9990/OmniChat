@@ -8,8 +8,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
-const LATEST = 'https://api.github.com/repos/robloxguyscripts-jpg/OmniChat/releases/latest';
-const DOWNLOADS = 'https://github.com/robloxguyscripts-jpg/OmniChat/releases/download/';
+// Asked for by the repository's number, which stays the same when the account is renamed.
+const LATEST = 'https://api.github.com/repositories/1510676899/releases/latest';
+const DOWNLOADS = /^https:\/\/github\.com\/[\w-]+\/OmniChat\/releases\/download\//;
 
 function isNewer(remote, local) {
   const parts = (v) => String(v).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -60,7 +61,7 @@ async function findUpdate(current, fetcher, assetName) {
   if (!isNewer(release.tag_name, current)) return null;
   if (!assetName) return { version: release.tag_name };
   const asset = release.assets?.find((a) => a.name === assetName);
-  if (!asset?.browser_download_url?.startsWith(DOWNLOADS) || !/^sha256:[0-9a-f]{64}$/.test(asset.digest || '')) {
+  if (!DOWNLOADS.test(asset?.browser_download_url || '') || !/^sha256:[0-9a-f]{64}$/.test(asset.digest || '')) {
     throw new Error('The release has no verifiable download.');
   }
   return { version: release.tag_name, url: asset.browser_download_url, size: asset.size, sha256: asset.digest.slice(7) };

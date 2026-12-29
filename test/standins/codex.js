@@ -49,6 +49,9 @@ process.stdin.on('data', (chunk) => {
       note('item/started', { item: { type: 'commandExecution', id: 'x1', command: 'npm test', status: 'inProgress' } });
       note('item/commandExecution/outputDelta', { itemId: 'x1', delta: 'running tests' });
       if (params.input[0].text === 'wait') continue;
+      note('item/completed', { item: { type: 'collabAgentToolCall', id: 'g', tool: 'spawnAgent', status: 'completed', prompt: 'Check the docs', receiverThreadIds: ['t-2'], agentsStates: { 't-2': { status: 'running' } } } });
+      out({ method: 'item/started', params: { threadId: 't-2', item: { type: 'commandExecution', id: 'h1', command: 'ls docs', status: 'inProgress' } } });
+      out({ method: 'turn/completed', params: { threadId: 't-2', turn: { status: 'completed' } } });
       note('item/completed', { item: { type: 'commandExecution', id: 'x1', command: 'npm test', status: 'completed', exitCode: 0, aggregatedOutput: 'ok', durationMs: 4200 } });
       note('item/started', { item: change('inProgress') });
       out({ id: 900, method: 'item/fileChange/requestApproval', params: { threadId: 't-1', turnId: 'u-1', itemId: 'f1' } });

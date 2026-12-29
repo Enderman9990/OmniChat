@@ -39,7 +39,7 @@ async function installUpdate() {
   button.disabled = false;
   label.textContent = 'Update';
   if (result?.status === 'latest') app.toast('You have the latest version.');
-  else if (result?.status === 'manual') window.open('https://github.com/robloxguyscripts-jpg/OmniChat/releases/latest');
+  else if (result?.status === 'manual') window.open('https://github.com/Enderman9990/OmniChat/releases/latest');
   else if (result?.status === 'error') app.toast(`Update failed: ${result.message}`);
 }
 

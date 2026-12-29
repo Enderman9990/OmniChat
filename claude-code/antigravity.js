@@ -37,7 +37,12 @@ function toolOf(id, step) {
   let verb = name;
   let target = command ?? file ?? pick(given, 'Query', 'query', 'Url', 'url', 'Pattern', 'Instruction') ?? '';
   let all = [];
-  if (command !== undefined) {
+  if (/invoke_?subagent/i.test(name)) {
+    const asked = Array.isArray(given.Subagents) ? given.Subagents : [given];
+    verb = 'Agent';
+    target = asked.map((one) => pick(one || {}, 'Role', 'TypeName', 'TaskName', 'Prompt') || '').filter(Boolean).join(', ');
+    all = asked.map((one) => pick(one || {}, 'Prompt')).filter(Boolean).map((line) => ['', rows(line)[0]]);
+  } else if (command !== undefined) {
     verb = 'Run';
     if (rows(command).length > 1) all = rows(command).map((line) => ['', line]);
   } else if (chunks.length) {

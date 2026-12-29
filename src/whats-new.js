@@ -1,7 +1,7 @@
 // Once, on the first start of a new version: that release's notes from GitHub.
 import { renderMarkdown } from './markdown.js';
 
-const RELEASE = 'https://api.github.com/repos/robloxguyscripts-jpg/OmniChat/releases/tags/v';
+const RELEASE = 'https://api.github.com/repositories/1510676899/releases/tags/v';
 
 // used is false on a new install, which has no changes to be told about.
 export async function showWhatsNew(prefs, persist, used) {

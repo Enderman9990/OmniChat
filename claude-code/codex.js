@@ -64,6 +64,7 @@ function toolsOf(item) {
     if (item.error?.message) Object.assign(tool, { failed: true, output: item.error.message });
     return [tool];
   }
+  if (item.type === 'collabAgentToolCall' && item.tool === 'spawnAgent') return (item.receiverThreadIds || []).map((agent) => ({ ...state(view(`helper:${agent}`, 'Agent', 'Agent', item.prompt || '')), done: false, failed }));
   if (item.type === 'webSearch') return [{ ...view(item.id, 'WebSearch', 'Search the web', item.query || ''), done: true }];
   if (item.type === 'contextCompaction') return [{ ...view(item.id, 'Compact', 'Shortened the chat', ''), done: true }];
   return [];
@@ -154,7 +155,7 @@ function createCodex(options = {}) {
   // Codex asks before it runs a command or changes a file.
   async function answer(s, message) {
     const { method, params = {}, id } = message;
-    const turn = turns.get(params.threadId || params.conversationId);
+    const turn = turnOf(params.threadId || params.conversationId);
     const legacy = method === 'execCommandApproval' || method === 'applyPatchApproval';
     if (!['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(method) && !legacy) {
       return s.write({ id, error: { code: -32601, message: 'Not supported here' } });
@@ -180,10 +181,50 @@ function createCodex(options = {}) {
     turn.resolve({ id: thread, ...result });
   }
 
+  // A reply's own thread, or one of the agents it started.
+  const turnOf = (thread) => turns.get(thread) || [...turns.values()].find((turn) => turn.helpers?.has(thread));
+
+  function helper(turn, agent, more) {
+    turn.helpers ||= new Map();
+    const card = turn.helpers.get(agent) || { ...view(`helper:${agent}`, 'Agent', 'Agent', ''), done: false, failed: false, steps: [] };
+    turn.helpers.set(agent, card);
+    const { title, status, step } = more;
+    if (title) card.target = rows(title)[0].slice(0, 200);
+    if (step) card.steps = [...card.steps.filter((line) => line !== step), step].slice(-6);
+    if (status) Object.assign(card, { done: status === 'completed' || status === 'shutdown', failed: status === 'errored', stopped: status === 'interrupted' });
+    card.output = card.steps.join('\n');
+    turn.event({ type: 'tool', tool: { ...card } });
+  }
+
+  // What one of those agents is doing. Its words stay with it.
+  function helperSaid(turn, agent, method, params) {
+    if (method === 'turn/completed') return helper(turn, agent, { status: params.turn?.status === 'failed' ? 'errored' : params.turn?.status || 'completed' });
+    if (method !== 'item/started') return;
+    const [tool] = toolsOf({ ...params.item, status: 'inProgress' });
+    if (tool) helper(turn, agent, { step: `${tool.verb} ${tool.target}`.trim() });
+  }
+
   // What the server reports while a reply is made.
   function heard(method, params) {
     const turn = turns.get(params.threadId);
-    if (!turn) return;
+    if (!turn) {
+      const parent = turnOf(params.threadId);
+      if (parent) helperSaid(parent, params.threadId, method, params);
+      return;
+    }
+    if (method === 'item/started' || method === 'item/completed') {
+      const { item } = params;
+      if (item.type === 'subAgentActivity') {
+        return helper(turn, item.agentThreadId, { title: item.agentPath, status: item.kind === 'completed' ? 'completed' : item.kind === 'interrupted' ? 'interrupted' : '' });
+      }
+      if (item.type === 'collabAgentToolCall') {
+        const states = item.agentsStates || {};
+        for (const agent of new Set([...(item.receiverThreadIds || []), ...Object.keys(states)])) {
+          helper(turn, agent, { title: item.tool === 'spawnAgent' ? item.prompt : '', status: states[agent]?.status });
+        }
+        return;
+      }
+    }
     const { event } = turn;
     const doing = (name, target) => event({ type: 'doing', name, target });
     if (method === 'item/agentMessage/delta' || method === 'item/plan/delta') {

@@ -277,8 +277,10 @@ const timed = new Map(); // command id -> when it started, and how long it took
 const clock = (ms) => (ms < 60000 ? `${Math.max(0, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${Math.round(ms / 1000) % 60}s`);
 
 // A command's own seconds: counting while it runs, kept once it is done.
+// What is worth a clock: a command, and a helper agent.
+const TIMED = ['Run', 'Agent'];
 function timeOf(tool) {
-  if (tool.verb !== 'Run') return '';
+  if (!TIMED.includes(tool.verb)) return '';
   const seen = timed.get(tool.id);
   const running = !tool.done && !tool.failed && !tool.stopped;
   const ms = tool.ms ?? seen?.took;
@@ -286,7 +288,7 @@ function timeOf(tool) {
   return ms >= 1000 ? `<em class="cc-time">${clock(ms)}</em>` : '';
 }
 function time(tool) {
-  if (tool.verb !== 'Run') return;
+  if (!TIMED.includes(tool.verb)) return;
   const seen = timed.get(tool.id);
   if (!seen) timed.set(tool.id, { since: Date.now() });
   else if (tool.done && seen.took === undefined) seen.took = Date.now() - seen.since;
@@ -405,9 +407,10 @@ function steps(run) {
     of('Read').length && `read ${many(of('Read').length, 'a file', 'files')}`,
     of('Search', 'Find').length && 'searched code',
     of('Search the web', 'Fetch').length && 'searched the web',
-    of('Run').length && `ran ${many(of('Run').length, 'a command', 'commands')}`
+    of('Run').length && `ran ${many(of('Run').length, 'a command', 'commands')}`,
+    of('Agent').length && `used ${many(of('Agent').length, 'a helper agent', 'helper agents')}`
   ].filter(Boolean);
-  const rest = tools.length - of('Update', 'Write', 'Read', 'Search', 'Find', 'Search the web', 'Fetch', 'Run').length;
+  const rest = tools.length - of('Update', 'Write', 'Read', 'Search', 'Find', 'Search the web', 'Fetch', 'Run', 'Agent').length;
   if (rest) said.push(`used ${many(rest, 'a tool', 'tools')}`);
   const failed = tools.filter((tool) => tool.failed).length;
   const running = tools.filter((tool) => !tool.done && !tool.failed && !tool.stopped).length;

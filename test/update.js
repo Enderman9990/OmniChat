@@ -71,7 +71,7 @@ async function main() {
   const name = path.basename(FILE);
   const fake = {
     tag_name: 'v99.0.0',
-    assets: [{ name, size: fs.statSync(FILE).size, digest: `sha256:${sha(FILE)}`, browser_download_url: `https://github.com/robloxguyscripts-jpg/OmniChat/releases/download/v99.0.0/${name}` }]
+    assets: [{ name, size: fs.statSync(FILE).size, digest: `sha256:${sha(FILE)}`, browser_download_url: `https://github.com/Enderman9990/OmniChat/releases/download/v99.0.0/${name}` }]
   };
   await node(`(() => {
     const require = process.mainModule.require.bind(process.mainModule);

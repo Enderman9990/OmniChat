@@ -35,6 +35,8 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 
 ## New in 4.0
 
+**4.0.1:** helper agents get their own rows, and the Update button keeps working after the GitHub account was renamed. Copies on 4.0.0 or older need this download by hand once.
+
 - **Voice input on your computer** with Whisper: any model, no Puter sign-in
 - **MCP settings for Codex and Antigravity**, each with its own permissions and servers
 - **NVIDIA NIM** works, and only offers models that answer your key
@@ -44,6 +46,7 @@ Also in the latest releases:
 
 - **[Codex and Antigravity](#codex-and-antigravity)** beside Claude Code, with one-button sign-in, their commands, and edits shown line by line
 - **NVIDIA NIM** API keys
+- **A row for each helper agent**, with what it is doing and how long it has taken
 - **Command timers**, and in Codex live output and background commands
 - **Pages are read quietly** instead of opening in your browser
 - **No surprise Puter sign-in** unless you are using a Puter model

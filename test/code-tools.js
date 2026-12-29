@@ -43,6 +43,8 @@ async function codex() {
   check('the reply, its thinking and +2 −1 are reported', events.some((e) => e.type === 'thought') && events.some((e) => e.type === 'text' && e.text === 'Working on it.')
     && events.some((e) => e.type === 'tool' && e.tool.added === 2 && e.tool.removed === 1) && events.some((e) => e.type === 'doing' && e.name === 'thinking') || events);
   check('the question shows the change', asked.at(-1)[0] === 'Edit' && asked.at(-1)[1].new_string === 'new\nmore' || asked.at(-1));
+  const helper = events.filter((e) => e.type === 'tool' && e.tool.id === 'helper:t-2').at(-1)?.tool;
+  check('a helper agent has its own row, with its task, its step and whether it is done', helper?.verb === 'Agent' && helper.target === 'Check the docs' && helper.output === 'Run ls docs' && helper.done === true || helper);
   const command = events.filter((e) => e.type === 'tool' && e.tool.id === 'x1').map((e) => e.tool);
   check('a command shows its output as it runs, and how long it took', command[1].output === 'running tests' && !command[1].done && command.at(-1).ms === 4200 || command);
   const behind = await tool.background('t-1');

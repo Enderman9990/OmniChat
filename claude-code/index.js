@@ -526,6 +526,13 @@ function createClaudeCode({ platform = process.platform, home = os.homedir(), en
     if (row.parent_tool_use_id) {
       const used = row.type === 'assistant' && (row.message?.content || []).find((part) => part.type === 'tool_use');
       if (used) doing(used.name, { agent: true });
+      const card = turn.tools.get(row.parent_tool_use_id);
+      if (used && card && !card.done) {
+        const step = toolView(used.id, used.name, used.input);
+        card.steps = [...(card.steps || []), `${step.verb} ${step.target}`.trim()].slice(-6);
+        card.output = card.steps.join('\n');
+        event({ type: 'tool', tool: card });
+      }
       return;
     }
     // Work left running in the background: the reply is not over until it is,

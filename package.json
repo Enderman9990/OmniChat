@@ -1,7 +1,7 @@
 {
   "name": "omnichat",
   "productName": "OmniChat",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "OmniChat, a hybrid AI chat client for Windows, macOS and Linux",
   "author": "OmniChat contributors",
   "license": "MIT",
@@ -101,7 +101,7 @@
       "artifactName": "OmniChat-linux-${arch}.${ext}",
       "category": "Utility",
       "icon": "assets/icon.png",
-      "maintainer": "robloxguyscripts-jpg <228617713+robloxguyscripts-jpg@users.noreply.github.com>"
+      "maintainer": "Enderman9990 <228617713+Enderman9990@users.noreply.github.com>"
     }
   },
   "devDependencies": {
@@ -117,7 +117,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/robloxguyscripts-jpg/OmniChat.git"
+    "url": "https://github.com/Enderman9990/OmniChat.git"
   },
-  "homepage": "https://github.com/robloxguyscripts-jpg/OmniChat"
+  "homepage": "https://github.com/Enderman9990/OmniChat"
 }

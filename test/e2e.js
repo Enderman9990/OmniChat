@@ -45,7 +45,7 @@ async function run(win) {
     await wc.debugger.sendCommand('DOM.setFileInputFiles', { nodeId, files });
   };
   const stub = `window.puter={ai:{chat:async(m,o)=>{window.sent=m;if(o.model.includes('sonnet')&&m.at(-1).content.includes('FAILME'))throw new Error('no credit');return (async function*(){yield{text:'Answer from '+o.model+' about pineapple.'}})()}},auth:{isSignedIn:()=>true,getMonthlyUsage:async()=>({allowanceInfo:{remaining:12345678,monthUsageAllowance:50000000}})}};
-    const real=window.realFetch||=window.fetch; window.fetch=(u,o)=>String(u).includes('api.github.com')?Promise.resolve(new Response(JSON.stringify({tag_name:'v99.0.0',html_url:'https://github.com/robloxguyscripts-jpg/OmniChat/releases'}))):real(u,o);`;
+    const real=window.realFetch||=window.fetch; window.fetch=(u,o)=>String(u).includes('api.github.com')?Promise.resolve(new Response(JSON.stringify({tag_name:'v99.0.0',html_url:'https://github.com/Enderman9990/OmniChat/releases'}))):real(u,o);`;
   await wait(2500);
   // Puter's real script is boxed: its own origin, and no way into the app.
   const box = wc.mainFrame.framesInSubtree.find((f) => f.url.endsWith('/puter.html'));

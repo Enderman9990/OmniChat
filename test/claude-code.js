@@ -52,6 +52,11 @@ process.stdin.on('data', (chunk) => {
       if (prompt === '/newthing') { out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: "/newthing isn't available in this environment." } } }); return out({ type: 'result', subtype: 'success', is_error: false, result: 'done' }); }
       if (prompt === 'wait') return out({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'server_tool_use', name: 'web_search' } } });
       out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Working on **it**.' } } });
+      if (prompt === 'helper') {
+        out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'h1', name: 'Task', input: { description: 'Check the docs' } }] } });
+        out({ type: 'assistant', parent_tool_use_id: 'h1', message: { content: [{ type: 'tool_use', id: 'h2', name: 'Bash', input: { command: 'ls docs' } }] } });
+        out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'h1', content: 'Found it' }] } });
+      }
       out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path: 'made.txt' } }] } });
       out({ type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'Write', input: { file_path: 'made.txt' } } });
     } else if (row.type === 'control_response') {
@@ -175,6 +180,9 @@ async function tool() {
   check('one running tool answers the messages that follow', pids().length === 2 && pids()[0] === pids()[1] || pids());
   await code.send({ cwd: work, prompt: 'go', id: one.id, effort: 'high' }, quiet);
   check('a changed setting starts a new one', pids()[2] !== pids()[1] || pids());
+  const rows = [];
+  await code.send({ cwd: work, prompt: 'helper' }, { event: (e) => { if (e.type === 'tool' && e.tool.id === 'h1') rows.push(JSON.parse(JSON.stringify(e.tool))); }, ask: async () => true });
+  check('a helper agent has its own row, with the step it is on', rows.some((r) => r.verb === 'Agent' && r.output === 'Run ls docs' && !r.done) && rows.at(-1).done === true || rows);
   code.stop();
   fs.rmSync(made, { force: true });
   check('a folder that is gone is said so', /gone/.test((await code.send({ cwd: path.join(T, 'none'), prompt: 'go' }, {})).error));
