@@ -224,4 +224,7 @@ function install(update, target, fetcher, onProgress, args = []) {
   return INSTALLERS[target.kind](update, target, fetcher, onProgress, args);
 }
 
-module.exports = { isNewer, installTarget, findUpdate, download, install };
+// Starts the app again with other arguments, once this copy has quit.
+const restartLinux = (target, args) => restart(RESTART_LINUX, { OMNI_TARGET: target }, args);
+
+module.exports = { isNewer, installTarget, findUpdate, download, install, restartLinux };

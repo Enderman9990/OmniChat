@@ -8,6 +8,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const updater = require('./updater');
+const { createGpuGuard } = require('./gpu');
 const shortcuts = require('./shortcuts');
 const { cleanOld } = require('./cleanup');
 const security = require('./security');
@@ -1226,7 +1227,12 @@ async function removeOldCopies() {
   new Notification({ title: 'OmniChat updated', body, icon: ICON }).show();
 }
 
-if (!app.requestSingleInstanceLock()) {
+const gpu = createGpuGuard({ app });
+app.on('child-process-gone', (_event, details) => gpu.gone(details));
+
+if (gpu.start()) {
+  app.exit(0);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', showWindow);
