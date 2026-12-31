@@ -37,6 +37,8 @@ The builds are made and launch-tested by [GitHub Actions](.github/workflows/buil
 
 **4.0.1:** helper agents get their own rows, and the Update button keeps working after the GitHub account was renamed. Copies on 4.0.0 or older need this download by hand once.
 
+**4.0.2:** on Linux, a graphics driver that keeps crashing no longer closes the app; it restarts drawing in software and logs what went wrong.
+
 - **Voice input on your computer** with Whisper: any model, no Puter sign-in
 - **MCP settings for Codex and Antigravity**, each with its own permissions and servers
 - **NVIDIA NIM** works, and only offers models that answer your key
