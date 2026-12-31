@@ -29,7 +29,7 @@ None of these are signed by a paid developer certificate.
 
 - **Windows:** if SmartScreen blocks it, choose **More info**, then **Run anyway**.
 - **macOS:** drag OmniChat to Applications and open it once. When macOS blocks it, go to **System Settings, Privacy & Security** and choose **Open Anyway**. If it says the app is damaged, run `xattr -cr /Applications/OmniChat.app`. Intel Macs are not supported.
-- **Linux:** make the AppImage executable with `chmod +x OmniChat-linux-x86_64.AppImage`, then run it. On Wayland the global hotkey may not work. If the graphics driver keeps crashing, OmniChat restarts itself drawing in software; details are in `gpu.log` in `~/.config/omnichat`, and deleting `gpu.json` there tries the graphics card again.
+- **Linux:** make the AppImage executable with `chmod +x OmniChat-linux-x86_64.AppImage`, then run it. On Wayland the global hotkey may not work. If the graphics driver keeps crashing, OmniChat restarts itself drawing in software; details are in `gpu.log` in `~/.config/OmniChat`, and deleting `gpu.json` there tries the graphics card again.
 
 The builds are made and launch-tested by [GitHub Actions](.github/workflows/build.yml).
 
